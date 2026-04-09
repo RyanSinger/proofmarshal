@@ -9,7 +9,6 @@ use std::mem::{self, MaybeUninit};
 use std::slice;
 
 use hoard::prelude::*;
-use hoard::owned::IntoOwned;
 use hoard::blob::{Blob, BlobDyn, Bytes, BytesUninit};
 
 mod impls;

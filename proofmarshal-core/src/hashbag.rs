@@ -1,5 +1,5 @@
 use std::cell::Cell;
-use std::ops::{Deref, DerefMut};
+use std::ops::Deref;
 
 use thiserror::Error;
 
@@ -138,7 +138,12 @@ where T: CommitRef
     type Commitment = HashBag<T::CommitmentDyn, (), D>;
 
     fn to_commitment(&self) -> Self::Commitment {
-        todo!()
+        let hash_commit = self.target_hash_commit();
+        let target: &T = self.bag.try_get_dirty().ok()
+            .expect("to_commitment requires bag data to be in memory");
+        let metadata = target.commitment_metadata();
+        let bag = unsafe { Bag::from_raw_parts((), metadata) };
+        HashBag::new_unchecked(Some(hash_commit.digest()), bag)
     }
 }
 
@@ -280,5 +285,19 @@ mod test {
         let bag: Bag<u32, Heap> = hashbag.into();
         let value = bag.try_get_dirty().ok().unwrap();
         assert_eq!(*value, 55u32);
+    }
+
+    #[test]
+    fn hashbag_commitment_preserves_digest() {
+        use crate::commit::Commit;
+
+        let hashbag = HashBag::<u8, Heap>::new(42u8);
+        let original_digest = hashbag.target_hash_commit().digest();
+        let committed = hashbag.to_commitment();
+
+        // The committed form should carry the same digest.
+        let committed_digest = committed.digest.get().expect("committed form must have digest");
+        assert_eq!(original_digest, committed_digest,
+            "committed HashBag must preserve the original digest");
     }
 }

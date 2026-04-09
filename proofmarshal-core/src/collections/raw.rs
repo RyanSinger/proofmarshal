@@ -1,6 +1,5 @@
 use std::cell::Cell;
 use std::marker::PhantomData;
-use std::mem::ManuallyDrop;
 use std::error;
 
 use thiserror::Error;
@@ -8,7 +7,7 @@ use thiserror::Error;
 use hoard::blob::{Blob, Bytes, BytesUninit};
 use hoard::load::{Load, LoadRef, MaybeValid};
 use hoard::owned::Ref;
-use hoard::ptr::{Get, GetMut, TryGet, TryGetMut, Zone, AsZone, Ptr, PtrClean};
+use hoard::ptr::{Get, GetMut, AsZone, Ptr, PtrClean};
 use hoard::pointee::Pointee;
 
 use crate::commit::{
@@ -67,7 +66,7 @@ impl<T, P, D: Digest> Node<T, P, D> {
 }
 
 impl<T, P: Ptr, D: Digest> Node<T, P, D> {
-    pub unsafe fn get<U: ?Sized>(&self, metadata: U::Metadata) -> MaybeValid<Ref<U>>
+    pub unsafe fn get<U: ?Sized>(&self, metadata: U::Metadata) -> MaybeValid<Ref<'_, U>>
         where U: LoadRef,
               P::Zone: AsZone<U::Zone>,
               P: Get

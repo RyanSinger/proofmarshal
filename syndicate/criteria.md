@@ -1,17 +1,13 @@
 # Criteria
 
-1. **Working core path**: A user can Load/Save basic types (primitives, simple structs) through a zone and round-trip them correctly. Save implementation is functional, not skeletal.
+1. **Proof serialization**: `PerfectTreeProof` and `MMRProof` can be converted to/from bytes so proofs can be transmitted or stored.
 
-2. **Runs on stable Rust**: No nightly features required. Replace `!` with `Infallible`, remove `unwrap_infallible`, restructure any `arbitrary_self_types` usage. The crate should build on the current stable toolchain.
+2. **Validation on load**: Loading a PerfectTree or Leaf from untrusted bytes verifies that stored digests match recomputed hashes. Corrupted data is rejected, not silently accepted.
 
-3. **Real error types**: All `#[error("FIXME")]` replaced with meaningful error variants that help users diagnose problems.
+3. **README documents proof API**: The README shows how to generate a proof, serialize it, transmit it, and verify it on the other side.
 
-4. **Test coverage for core traits**: Blob, Load, Save, MaybeValid, Bag have tests proving round-trip correctness. Collections (PerfectTree, MMR) have at least basic construction/access tests.
+4. **README explains use cases**: The README explains concrete use cases for the library (audit trails, certificate transparency style logs, verifiable data exports, etc.) so a potential user understands why they'd reach for it.
 
-5. **README with use case narrative**: Explains what proofmarshal is for (audit trails, single-use seals, sealchain), who it's for, and shows a concrete example. Not just trait listings.
+5. **Tests prove correctness**: Serialization round-trips work. Validation rejects tampered data. Each feature has tests.
 
-6. **Doc comments on public API**: Every public trait, type, and method has a doc comment explaining what it does and when you'd use it.
-
-7. **Remove dead code**: No commented-out modules, no blanket `#[allow(dead_code)]` suppressions. Either restore or cut abandoned directions. A usable library has a clean surface.
-
-8. **Compilation verification**: All changes compile successfully on stable Rust. Tests pass. No regressions from dependency upgrades or trait signature changes.
+6. **Compiles and passes**: All changes build on stable Rust, all tests pass.

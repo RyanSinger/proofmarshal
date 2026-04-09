@@ -2,35 +2,31 @@
 
 ## Outcome
 
-Proofmarshal transformed from an incomplete, nightly-only framework into a usable, well-documented library that builds on stable Rust with 139 passing tests.
+Proofmarshal now has working inclusion proofs, proof serialization, validation on load, and a README that explains what the library does and why you'd use it.
 
 ## Stopping Reason
 
-Convergence: average score reached 5.0/5.0 on all 8 criteria after 4 generations (3 exploration + 1 convergence).
+Convergence: all 6 criteria at 5/5 after gen 2.
 
 ## Rounds Summary
 
-Single round (job mode). 4 generations, 8 variants attempted across 6 mutation operators (decompose, invert, constrain, rewrite, borrow patterns). Most generations merged complementary variants rather than picking a single winner.
+Single round (job mode). 2 generations, 3 variants (2 combined in gen 1, 1 direct in gen 2).
 
 ## What Was Learned
 
-**Layer-by-layer works.** Splitting work into orthogonal layers (internals vs surface, code vs docs, nightly removal) produced non-conflicting changes that merged cleanly. This was more effective than trying to do everything in a single variant.
+**Combining orthogonal variants works well.** Gen 1 had code changes (proof serialization, validation) and documentation changes (README rewrite). Zero file overlap, clean merge.
 
-**The IntoOwned redesign was simpler than expected.** Changing `self: RefOwn<Self>` to `this: RefOwn<'_, Self>` removed the only hard nightly dependency with minimal API disruption.
+**Task agents still struggle with sandbox permissions.** The baseline-sync.sh approach in syndicate 0.7.0 is cleaner but agents still can't run it. Falling back to `git checkout <branch> -- .` works.
 
-**Compilation verification is essential.** Several agent-produced changes had subtle issues (missing `From<Infallible>` impls for `?` operator, incorrect test assumptions, missing imports) that only surfaced when actually compiled. Installing the toolchain and running `cargo test` caught these immediately.
+**Proof verification was trickier than expected.** The initial implementation had path ordering wrong (root-to-leaf vs leaf-to-root). A single `.rev()` fixed it, but it required understanding the actual blob encoding to debug.
 
-**Dead code removal was aggressive but safe.** 1,401 lines across 10 files were genuinely unreferenced. The codebase had accumulated many experimental directions that were never cleaned up.
+**MMR validation through leaf traversal is simpler than tree structure traversal.** Instead of navigating the PeakTree/InnerDyn hierarchy (which has complex Dyn/sized type splits), just iterating through all leaves by index and validating each one works fine.
 
 ## Deliverable
 
-The changes are on branch `syndicate/run-1`. Key improvements:
+Changes on `syndicate/run-3`:
 
-1. **Builds on stable Rust 1.94.1** (was nightly-only)
-2. **Edition 2021**, updated deps (thiserror 2.x, sha2 0.10, hex-literal 0.4)
-3. **139 tests pass** covering all major types and full Save/Load round-trips
-4. **README** with audit trail / sealchain use case narrative and working code example
-5. **Comprehensive doc comments** (~200+ items documented)
-6. **All 26 FIXME error messages replaced** with descriptive variants
-7. **1,401 lines of dead code removed**
-8. **IntoOwned trait redesigned** to avoid `arbitrary_self_types`
+1. **Proof serialization**: `to_bytes()` / `from_bytes()` on PerfectTreeProof and MMRProof
+2. **Validation on load**: `validate()` on Leaf, PerfectTree, and MMR checks cached digests
+3. **README**: 5 concrete use cases (audit trails, verifiable exports, CT logs, Bitcoin anchoring, tamper-evident config) and proof API documentation with code example
+4. **Zero compiler warnings** on stable Rust, 161 tests pass

@@ -1,7 +1,6 @@
 //! Tree heights.
 
 use std::convert::{Infallible, TryFrom};
-use std::ops::Range;
 use std::num::NonZeroU8;
 use std::fmt;
 use std::cmp;
@@ -9,7 +8,6 @@ use std::cmp;
 use thiserror::Error;
 
 use crate::impl_commit;
-use crate::commit::Commit;
 use crate::unreachable_unchecked;
 
 /// The height of a perfect binary tree.
@@ -95,7 +93,7 @@ impl TryFrom<Height> for NonZeroHeight {
     type Error = HeightError;
     #[inline(always)]
     fn try_from(n: Height) -> Result<Self, Self::Error> {
-        n.assert_valid();
+        n._assert_valid();
         match n.0 {
             0 => Err(HeightError),
             n => Ok(unsafe { NonZeroHeight::new_unchecked(NonZeroU8::new_unchecked(n)) }),
@@ -139,7 +137,7 @@ impl Height {
     pub const ZERO: Self = unsafe { Self::new_unchecked(0) };
 
     #[inline(always)]
-    fn assert_valid(&self) {
+    fn _assert_valid(&self) {
         debug_assert!(self.0 <= Self::MAX);
     }
 
@@ -167,7 +165,7 @@ impl Height {
     #[inline(always)]
     /// Returns the number of items at this height: 2^height.
     pub fn len(self) -> usize {
-        self.assert_valid();
+        self._assert_valid();
         1 << self.0
     }
 
@@ -187,7 +185,7 @@ impl Height {
 
 impl NonZeroHeight {
     #[inline(always)]
-    fn assert_valid(&self) {
+    fn _assert_valid(&self) {
         debug_assert!(self.0.get() <= Height::MAX);
     }
 

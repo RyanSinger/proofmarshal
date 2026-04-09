@@ -1,22 +1,19 @@
 //! Leaf nodes in trees.
 
-use std::borrow::{Borrow, BorrowMut};
 use std::marker::PhantomData;
-use std::convert::TryFrom;
 use std::error;
 use std::fmt;
-use std::mem::{self, ManuallyDrop};
+use std::mem::ManuallyDrop;
 use std::ptr;
 
 use thiserror::Error;
 
-use hoard::primitive::Primitive;
-use hoard::blob::{Blob, BlobDyn, Bytes, BytesUninit};
-use hoard::load::{MaybeValid, Load, LoadRef};
+use hoard::blob::{Blob, Bytes, BytesUninit};
+use hoard::load::{MaybeValid, Load};
 use hoard::save::{Save, SavePoll, Saver};
-use hoard::ptr::{AsZone, Zone, Get, GetMut, Ptr, PtrClean, PtrBlob};
+use hoard::ptr::{AsZone, Get, GetMut, Ptr, PtrBlob};
 use hoard::pointee::Pointee;
-use hoard::owned::{IntoOwned, Take, RefOwn, Ref};
+use hoard::owned::Ref;
 use hoard::bag::Bag;
 
 use crate::commit::{
@@ -27,6 +24,7 @@ use crate::commit::{
 };
 
 use super::raw;
+use super::proof::ValidationError;
 
 /// Leaf node in a tree.
 #[repr(transparent)]
@@ -125,7 +123,7 @@ where T: Load,
       P::Zone: AsZone<T::Zone>,
 {
     /// Returns a reference to the leaf's value, loading from the zone if necessary.
-    pub fn get(&self) -> Ref<T>
+    pub fn get(&self) -> Ref<'_, T>
         where P: Get
     {
         unsafe {
@@ -153,6 +151,27 @@ where T: Load,
             raw.take::<T>(T::sized_metadata())
                .trust()
         }
+    }
+}
+
+impl<T, P: Ptr, D: Digest> Leaf<T, P, D>
+where T: Commit + Load,
+      P: Get,
+      P::Zone: AsZone<T::Zone>,
+{
+    /// Validates that the cached digest (if any) matches the recomputed hash of the value.
+    ///
+    /// Returns `Ok(())` if no cached digest exists or if it matches.
+    /// Returns `Err(ValidationError)` if the cached digest does not match.
+    pub fn validate(&self) -> Result<(), ValidationError> {
+        if let Some(cached) = self.raw.digest() {
+            let value = self.get();
+            let recomputed: HashCommit<T::Commitment, D> = HashCommit::new(&*value);
+            if cached != recomputed.digest() {
+                return Err(ValidationError);
+            }
+        }
+        Ok(())
     }
 }
 
@@ -311,6 +330,7 @@ mod tests {
         bag::Bag,
         ptr::{
             Heap,
+            PtrClean,
             key::{
                 Key, Map,
                 offset::OffsetSaver,

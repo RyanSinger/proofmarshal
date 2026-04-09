@@ -1,11 +1,10 @@
 //! Tree lengths.
 
-use std::num::{NonZeroU8, NonZeroU64, NonZeroUsize};
+use std::num::{NonZeroU8, NonZeroUsize};
 use std::convert::{Infallible, TryFrom, TryInto};
 use std::fmt;
 use std::cmp;
 use std::ops;
-use std::hint;
 
 use thiserror::Error;
 
@@ -583,6 +582,7 @@ impl TryFrom<NonZeroLength> for InnerLength {
     }
 }
 
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct DummyLength;
 
@@ -592,6 +592,7 @@ impl ToLength for DummyLength {
     }
 }
 
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct DummyNonZeroLength;
 
@@ -601,6 +602,7 @@ impl ToNonZeroLength for DummyNonZeroLength {
     }
 }
 
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct DummyInnerLength;
 

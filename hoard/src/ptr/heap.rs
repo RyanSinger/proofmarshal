@@ -99,7 +99,7 @@ impl Ptr for Heap {
             }
         }
 
-        let dropper = DeallocOnDrop { ptr: self.raw, layout };
+        let _dropper = DeallocOnDrop { ptr: self.raw, layout };
         let src: RefOwn<T> = RefOwn::new_unchecked(src);
 
         Ok(f(src.into()))
@@ -129,7 +129,7 @@ impl TryGet for Heap {
     type Error = Infallible;
 
     #[inline(always)]
-    unsafe fn try_get<T: ?Sized>(&self, metadata: T::Metadata) -> Result<MaybeValid<Ref<T>>, Self::Error>
+    unsafe fn try_get<T: ?Sized>(&self, metadata: T::Metadata) -> Result<MaybeValid<Ref<'_, T>>, Self::Error>
         where T: Pointee + IntoOwned
     {
         self.try_get_dirty::<T>(metadata)
@@ -155,7 +155,7 @@ impl TryGetMut for Heap {
 
 impl Get for Heap {
     #[inline(always)]
-    unsafe fn get<T: ?Sized>(&self, metadata: T::Metadata) -> MaybeValid<Ref<T>>
+    unsafe fn get<T: ?Sized>(&self, metadata: T::Metadata) -> MaybeValid<Ref<'_, T>>
         where T: Pointee + IntoOwned
     {
         let r = self.try_get_dirty::<T>(metadata).unwrap();

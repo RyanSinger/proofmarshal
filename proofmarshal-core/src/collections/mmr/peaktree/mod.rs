@@ -9,11 +9,10 @@ use std::ptr;
 
 use thiserror::Error;
 
-use hoard::primitive::Primitive;
 use hoard::blob::{Blob, BlobDyn, Bytes, BytesUninit};
 use hoard::load::{MaybeValid, Load, LoadRef};
 use hoard::save::{Save, SavePoll, SaveRef, SaveRefPoll, Saver};
-use hoard::ptr::{AsZone, Zone, Get, GetMut, Ptr, PtrClean, PtrBlob};
+use hoard::ptr::{AsZone, Get, GetMut, Ptr, PtrBlob};
 use hoard::pointee::Pointee;
 use hoard::owned::{IntoOwned, Take, RefOwn, Ref};
 use hoard::bag::Bag;
@@ -165,7 +164,7 @@ where T: Load
 impl<T, P: Ptr, D: Digest> PeakTreeDyn<T, P, D>
 where T: Load
 {
-    pub fn get(&self, height: Height) -> Option<Ref<PerfectTreeDyn<T, P, D>>>
+    pub fn get(&self, height: Height) -> Option<Ref<'_, PerfectTreeDyn<T, P, D>>>
         where P: Get
     {
         match self.kind() {
@@ -305,7 +304,7 @@ where T: Load
 impl<T, P: Ptr, D: Digest> InnerDyn<T, P, D>
 where T: Load
 {
-    pub fn get(&self, height: Height) -> Option<Ref<PerfectTreeDyn<T, P, D>>>
+    pub fn get(&self, height: Height) -> Option<Ref<'_, PerfectTreeDyn<T, P, D>>>
         where P: Get
     {
         if self.len().contains(height) {
@@ -319,7 +318,7 @@ where T: Load
         }
     }
 
-    pub fn get_pair(&self) -> Ref<PairDyn<T, P, D>>
+    pub fn get_pair(&self) -> Ref<'_, PairDyn<T, P, D>>
         where P: Get
     {
         unsafe {
@@ -449,7 +448,7 @@ where T: Load
 impl<T, P: Ptr, D: Digest> PairDyn<T, P, D>
 where T: Load
 {
-    pub fn get(&self, height: Height) -> Option<Ref<PerfectTreeDyn<T, P, D>>>
+    pub fn get(&self, height: Height) -> Option<Ref<'_, PerfectTreeDyn<T, P, D>>>
         where P: Get
     {
         if self.len().contains(height) {

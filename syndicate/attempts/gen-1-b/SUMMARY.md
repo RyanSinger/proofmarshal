@@ -1,1 +1,1 @@
-Variant B (top-down): README with use case narrative, doc comments on all public API, cleaned macro visibility, crate-level docs
+README rewrite with 5 concrete use cases, proof API docs, updated for stable Rust
