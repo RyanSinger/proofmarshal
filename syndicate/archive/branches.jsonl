@@ -1,0 +1,2 @@
+{"generation": 1, "variant": "a", "branch": "gen-1-a", "parent": "seed", "score": 4.5, "pruned": false, "combined": true, "operator": "decompose", "change": "proof serialization to_bytes/from_bytes, validation on load"}
+{"generation": 1, "variant": "b", "branch": "gen-1-b", "parent": "seed", "score": 4.0, "pruned": false, "combined": true, "operator": "rewrite", "change": "README with 5 use cases, proof API docs, stable Rust note"}
