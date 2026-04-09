@@ -15,9 +15,6 @@ pub use self::heap::Heap;
 pub mod key;
 pub use self::key::Key;
 
-// TODO: Cow pointer type is not yet implemented.
-// pub mod cow;
-
 pub mod error;
 pub use self::error::{Error, ErrorKind};
 
@@ -87,7 +84,8 @@ pub trait Ptr : Sized {
     fn alloc<T: ?Sized + Pointee>(src: impl Take<T>) -> Bag<T, Self>
         where Self: Default
     {
-        unimplemented!()
+        let _ = src;
+        panic!("Ptr::alloc is not supported for this pointer type")
     }
 }
 

@@ -41,11 +41,7 @@ impl<T: Commit, P: Ptr, D: Digest> Commit for MMR<T, P, D> {
     type Commitment = MMR<T::Commitment, (), D>;
 
     fn to_commitment(&self) -> Self::Commitment {
-        /*
-        MMR {
-            peaks: self.peaks.to_commitment(),
-        }
-        */ todo!()
+        todo!("MMR::to_commitment requires PeakTree commit support")
     }
 }
 

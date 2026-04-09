@@ -1,7 +1,6 @@
 //! Cryptographic commitments.
 
 use std::any;
-use std::convert::TryFrom;
 use std::fmt;
 use std::hash;
 use std::marker::PhantomData;

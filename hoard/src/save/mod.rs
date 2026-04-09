@@ -1,7 +1,5 @@
 //! Saving data in zones.
 
-use std::marker::PhantomData;
-
 use crate::load::*;
 use crate::blob::*;
 use crate::pointee::Pointee;
@@ -37,11 +35,7 @@ pub trait Saver {
 
     fn save_blob_with<T: ?Sized, F>(&mut self, metadata: T::Metadata, f: F) -> Result<Self::DstPtr, Self::Error>
         where T: BlobDyn,
-              F: for<'a> FnOnce(BytesUninit<'a, T>) -> Bytes<'a, T>
-    {
-        let _ = (metadata, f);
-        unimplemented!("Saver::save_blob_with must be implemented by concrete Saver types")
-    }
+              F: for<'a> FnOnce(BytesUninit<'a, T>) -> Bytes<'a, T>;
 
 }
 

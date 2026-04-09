@@ -219,24 +219,6 @@ impl<T, P: Ptr, D: Digest> PerfectTreeDyn<T, P, D> {
         }
     }
 
-    /*
-    pub fn node_digest(&self) -> Digest
-        where T: Commit
-    {
-        match self.kind() {
-            Kind::Leaf(leaf) => leaf.digest().cast(),
-            Kind::Tip(tip) => tip.pair_digest().cast(),
-        }
-    }
-
-    pub fn try_node_digest(&self) -> Option<Digest>
-    {
-        match self.kind() {
-            Kind::Leaf(leaf) => leaf.try_digest(),
-            Kind::Tip(tip) => tip.try_pair_digest(),
-        }
-    }
-    */
 }
 
 impl<T, P: Ptr, D: Digest> Tip<T, P, D> {
@@ -1112,55 +1094,6 @@ impl_commit_for_sized! {
     PerfectTree,
 }
 
-/*
-impl<T, P: Ptr, D: Digest> Commit for TipDyn<T, P, D>
-where T: Commit,
-{
-    const VERBATIM_LEN: usize = Digest::<!>::LEN + 1;
-    type Committed = Tip<T::Committed>;
-
-    fn encode_verbatim(&self, dst: &mut impl WriteVerbatim) {
-        dst.write(&self.pair_digest().as_bytes());
-        dst.write(&self.height());
-    }
-}
-
-impl<T, P: Ptr, D: Digest> Commit for Tip<T, P, D>
-where T: Commit,
-{
-    const VERBATIM_LEN: usize = Digest::<!>::LEN + 1;
-    type Committed = Tip<T::Committed>;
-
-    fn encode_verbatim(&self, dst: &mut impl WriteVerbatim) {
-        self.deref().encode_verbatim(dst)
-    }
-}
-
-impl<T, P: Ptr, D: Digest> Commit for PairDyn<T, P, D>
-where T: Commit,
-{
-    const VERBATIM_LEN: usize = (Digest::<!>::LEN * 2) + 1;
-    type Committed = Pair<T::Committed>;
-
-    fn encode_verbatim(&self, dst: &mut impl WriteVerbatim) {
-        dst.write(&self.left().node_digest().as_bytes());
-        dst.write(&self.right().node_digest().as_bytes());
-        dst.write(&self.height());
-    }
-}
-
-impl<T, P: Ptr, D: Digest> Commit for Pair<T, P, D>
-where T: Commit,
-{
-    const VERBATIM_LEN: usize = Digest::<!>::LEN + 1;
-    type Committed = Pair<T::Committed>;
-
-    fn encode_verbatim(&self, dst: &mut impl WriteVerbatim) {
-        self.deref().encode_verbatim(dst)
-    }
-}
-*/
-
 // --------- save impls ------------
 
 #[doc(hidden)]
@@ -1469,18 +1402,4 @@ mod tests {
         assert_eq!(tree0.get(usize::MAX), None);
     }
 
-    #[test]
-    fn test_commit() {
-        /*
-        let n = 0u8;
-        let _d_n = n.commit();
-
-        let leaf0 = PerfectTree::new_leaf_in(0u8, Heap);
-        let leaf1 = PerfectTree::new_leaf_in(1u8, Heap);
-        let tree0 = PerfectTree::try_join(leaf0, leaf1).unwrap();
-
-        let _ = tree0.commit();
-        let _ = tree0.to_verbatim();
-        */
-    }
 }

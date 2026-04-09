@@ -338,28 +338,6 @@ impl Primitive for DummyNonZeroHeight {
     }
 }
 
-// --- Commit impls ----
-/*
-impl Commit for Height {
-    const VERBATIM_LEN: usize = 1;
-    type Committed = Self;
-
-    fn encode_verbatim(&self, dst: &mut impl WriteVerbatim) {
-        dst.write(&self.0)
-    }
-}
-
-impl Commit for NonZeroHeight {
-    const VERBATIM_LEN: usize = 1;
-    type Committed = Self;
-
-    fn encode_verbatim(&self, dst: &mut impl WriteVerbatim) {
-        dst.write(&self.0.get())
-    }
-}
-*/
-
-
 macro_rules! impl_cmp_ops {
     ($( $t:ty = $u:ty, )+) => {$(
         impl cmp::PartialEq<$u> for $t {

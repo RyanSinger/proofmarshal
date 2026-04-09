@@ -1420,25 +1420,6 @@ where T: fmt::Debug, P: fmt::Debug, D: fmt::Debug,
     }
 }
 
-/*
-// ----- commit impls ----------
-impl<T: Commit, P: Ptr, D: Digest> Commit for PeakTree<T, P, D> {
-    type Commitment = PeakTree<T::Commitment>;
-
-    fn to_commitment(&self) -> Self::Commitment {
-        todo!()
-    }
-}
-
-impl<T: Commit, P: Ptr, D: Digest> Commit for PeakTreeDyn<T, P, D> {
-    type Commitment = PeakTree<T::Commitment>;
-
-    fn to_commitment(&self) -> Self::Commitment {
-        todo!()
-    }
-}
-*/
-
 #[cfg(test)]
 mod tests {
     use super::*;

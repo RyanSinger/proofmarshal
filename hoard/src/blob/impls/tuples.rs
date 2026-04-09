@@ -45,12 +45,6 @@ pub enum DecodeTupleBytesError<
     T11(T11),
 }
 
-/*
-macro_rules! peel {
-    ($name:ident, $( $rest_name:ident,)* ) => (tuple! { $( $rest_name, )* })
-}
-*/
-
 macro_rules! impl_tuple {
     ( $($name:ident,)+ ) => {
         #[allow(non_snake_case)]

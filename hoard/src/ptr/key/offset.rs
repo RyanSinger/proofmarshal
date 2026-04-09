@@ -2,14 +2,10 @@ use std::marker::PhantomData;
 use std::convert::TryFrom;
 use std::cmp;
 
-use thiserror::Error;
-
 use crate::blob::{BlobDyn, Bytes, BytesUninit};
 use crate::primitive::Primitive;
-use crate::ptr::{Ptr, PtrClean, PtrBlob, AsZone, TryGet, Zone};
+use crate::ptr::{Ptr, PtrClean, PtrBlob, AsZone};
 use crate::save::{SaveRef, SaveRefPoll, Saver};
-use crate::load::LoadRef;
-use crate::pointee::Pointee;
 
 use super::{Key, Map};
 
@@ -81,46 +77,6 @@ impl_cmp! {
     u64 => Offset;
 }
 
-
-#[derive(Debug)]
-pub struct DirtyOffsetSaver<'m, M: ?Sized> {
-    map: &'m M,
-    initial_offset: usize,
-    dst: Vec<u8>,
-}
-
-impl<'m, M: ?Sized> DirtyOffsetSaver<'m, M>
-where M: AsRef<[u8]>,
-{
-    pub fn new(map: &'m M) -> Self {
-        Self {
-            initial_offset: map.as_ref().len(),
-            map,
-            dst: vec![],
-        }
-    }
-}
-
-/*
-impl<'m, M: ?Sized> DirtyOffsetSaver<'m, M>
-where M: Map<Key = Offset>
-{
-    pub fn save<T: ?Sized>(mut self, value: &T) -> (Offset, Vec<u8>)
-        where T: SaveRef<Key<'m, M>, Offset>
-    {
-        let mut poll = value.init_save_ref();
-
-        poll.save_ref_poll(&mut self).into_ok();
-
-        let metadata = poll.blob_metadata();
-        let offset = self.save_blob_with(poll.blob_metadata(), |dst| {
-            poll.encode_blob_dyn_bytes(dst)
-        }).into_ok();
-
-        (offset, self.dst)
-    }
-}
-*/
 
 /// Saves data by appending blobs to a byte buffer and recording their offsets.
 ///

@@ -170,19 +170,6 @@ where T: fmt::Debug, P: fmt::Debug, D: fmt::Debug,
     }
 }
 
-/*
-impl<T, P: Ptr> Commit for Leaf<T, P>
-where T: Commit
-{
-    const VERBATIM_LEN: usize = Digest::<!>::LEN;
-    type Committed = T::Committed;
-
-    fn encode_verbatim(&self, dst: &mut impl WriteVerbatim) {
-        dst.write(&self.digest().as_bytes())
-    }
-}
-*/
-
 // ---- hoard impls ------
 
 #[derive(Debug, Error)]
