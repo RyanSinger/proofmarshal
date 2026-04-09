@@ -1355,10 +1355,11 @@ mod tests {
     use super::*;
 
     use hoard::{
+        bag::Bag,
         ptr::{
             Heap,
             key::{
-                Map,
+                Key, Map,
                 offset::OffsetSaver,
             },
         },

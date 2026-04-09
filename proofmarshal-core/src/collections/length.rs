@@ -669,7 +669,7 @@ impl Primitive for InnerLength {
 
     fn decode_blob_bytes(src: Bytes<'_, Self>) -> Result<Self, Self::DecodeBytesError> {
         let mut fields = src.struct_fields();
-        let len = fields.trust_field::<u64>()?;
+        let len = fields.trust_field::<u64>().unwrap();
         fields.assert_done();
         let len = usize::try_from(len).ok().ok_or(InnerLengthError)?;
         Self::new(len).ok_or(InnerLengthError)
@@ -692,7 +692,7 @@ impl Primitive for NonZeroLength {
 
     fn decode_blob_bytes(src: Bytes<'_, Self>) -> Result<Self, Self::DecodeBytesError> {
         let mut fields = src.struct_fields();
-        let raw_len = fields.trust_field::<u64>()?;
+        let raw_len = fields.trust_field::<u64>().unwrap();
         fields.assert_done();
         let len = usize::try_from(raw_len).ok().ok_or(NonZeroLengthError(raw_len))?;
         let len = NonZeroUsize::new(len).ok_or(NonZeroLengthError(raw_len))?;
@@ -716,7 +716,7 @@ impl Primitive for Length {
 
     fn decode_blob_bytes(src: Bytes<'_, Self>) -> Result<Self, Self::DecodeBytesError> {
         let mut fields = src.struct_fields();
-        let len = fields.trust_field::<u64>()?;
+        let len = fields.trust_field::<u64>().unwrap();
         fields.assert_done();
 
         let len = usize::try_from(len).ok().ok_or(LengthError)?;

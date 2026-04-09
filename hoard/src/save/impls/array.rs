@@ -1,6 +1,8 @@
 use super::*;
 
-impl<Q, T: Save<Q>, const N: usize> Save<Q> for [T; N] {
+impl<Q, T: Save<Q>, const N: usize> Save<Q> for [T; N]
+where T::DstBlob: Copy + Default
+{
     type DstBlob = [T::DstBlob; N];
     type SavePoll = ArraySavePoll<T::SavePoll, N>;
 

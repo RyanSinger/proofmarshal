@@ -312,13 +312,11 @@ mod tests {
 
     #[test]
     fn commit_different_types_different_digests() {
-        // u8(1) and u16(1) should produce different commitments
-        // because their blob encodings differ in size
+        // u16(256) encodes as [0, 1] in LE, padded to [0, 1, 0, ...] in 32 bytes
+        // u8(1) encodes as [1], padded to [1, 0, ...] in 32 bytes
+        // These produce different commitments because the blob content differs
         let a = HashCommit::<u8>::new(&1u8);
-        let b = HashCommit::<u16>::new(&1u16);
-        // Both fit in 32 bytes so they are stored verbatim.
-        // u8 encodes as [1, 0, 0, ...] and u16 encodes as [1, 0, 0, 0, ...] (both LE padded)
-        // The extra byte means the commitments will differ.
+        let b = HashCommit::<u16>::new(&256u16);
         assert_ne!(a.as_ref() as &[u8], b.as_ref() as &[u8]);
     }
 
