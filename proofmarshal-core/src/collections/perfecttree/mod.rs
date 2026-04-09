@@ -1051,7 +1051,7 @@ where T: Commit,
 
     fn to_commitment(&self) -> Self::Commitment {
         let left = self.left().to_commitment();
-        let right = self.left().to_commitment();
+        let right = self.right().to_commitment();
 
         Pair::try_join(left, right).ok().unwrap()
     }
@@ -1394,7 +1394,7 @@ mod tests {
             1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
             1, 0, 0, 0, 0, 0, 0, 0,
 
-            44, 204, 28, 235, 16, 65, 239, 191, 88, 43, 77, 236, 197, 8, 120, 35, 76, 45, 42, 219, 120, 41, 255, 162, 60, 146, 237, 100, 16, 92, 138, 56,
+            146, 245, 11, 56, 0, 112, 1, 38, 17, 4, 15, 207, 40, 126, 207, 148, 51, 140, 180, 214, 185, 96, 155, 19, 181, 40, 39, 191, 210, 34, 244, 149,
             2, 0, 0, 0, 0, 0, 0, 0,
             1 // height
         ]);
@@ -1523,5 +1523,29 @@ mod tests {
                 assert_eq!(right.into_get(0).unwrap(), 2);
             }
         }
+    }
+
+    #[test]
+    fn perfecttree_commitment_left_right_differ() {
+        // Build a tree with different left and right children.
+        // The commitment should reflect both sides, not hash left twice.
+        let left = PerfectTree::<u8, Heap>::new_leaf(1u8);
+        let right = PerfectTree::<u8, Heap>::new_leaf(2u8);
+        let tree = PerfectTree::try_join(left, right).unwrap();
+
+        // Build a tree with identical children for comparison.
+        let same_left = PerfectTree::<u8, Heap>::new_leaf(1u8);
+        let same_right = PerfectTree::<u8, Heap>::new_leaf(1u8);
+        let tree_same = PerfectTree::try_join(same_left, same_right).unwrap();
+
+        let commit_different = tree.to_commitment();
+        let commit_same = tree_same.to_commitment();
+
+        // If the bug existed (left hashed twice), tree(1,2) would match tree(1,1).
+        // After the fix, they must differ.
+        let hash_different = HashCommit::<PerfectTree<u8, (), Sha256Digest>>::new(&commit_different);
+        let hash_same = HashCommit::<PerfectTree<u8, (), Sha256Digest>>::new(&commit_same);
+        assert_ne!(hash_different.digest(), hash_same.digest(),
+            "commitments of trees with different children must differ");
     }
 }
