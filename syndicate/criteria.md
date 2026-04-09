@@ -1,17 +1,13 @@
 # Criteria
 
-1. **Working core path**: A user can Load/Save basic types (primitives, simple structs) through a zone and round-trip them correctly. Save implementation is functional, not skeletal.
+1. **Commitments work**: `to_commitment()` returns correct results for Leaf, PerfectTree, and MMR. The PairDyn left/right bug is fixed. No `todo!()` panics on any commitment path.
 
-2. **Runs on stable Rust**: No nightly features required. Replace `!` with `Infallible`, remove `unwrap_infallible`, restructure any `arbitrary_self_types` usage. The crate should build on the current stable toolchain.
+2. **Inclusion proofs**: A user can generate a proof that a specific item exists at a specific index in an MMR or PerfectTree, and independently verify that proof against the root commitment.
 
-3. **Real error types**: All `#[error("FIXME")]` replaced with meaningful error variants that help users diagnose problems.
+3. **Proof serialization**: Proofs can be serialized to bytes and deserialized back, so they can be transmitted or stored.
 
-4. **Test coverage for core traits**: Blob, Load, Save, MaybeValid, Bag have tests proving round-trip correctness. Collections (PerfectTree, MMR) have at least basic construction/access tests.
+4. **Validation on load**: When loading from untrusted bytes, the library can verify that digests match the data. MaybeValid becomes meaningful.
 
-5. **README with use case narrative**: Explains what proofmarshal is for (audit trails, single-use seals, sealchain), who it's for, and shows a concrete example. Not just trait listings.
+5. **Tests prove correctness**: Each feature has tests demonstrating correct behavior and failure on tampered data.
 
-6. **Doc comments on public API**: Every public trait, type, and method has a doc comment explaining what it does and when you'd use it.
-
-7. **Remove dead code**: No commented-out modules, no blanket `#[allow(dead_code)]` suppressions. Either restore or cut abandoned directions. A usable library has a clean surface.
-
-8. **Compilation verification**: All changes compile successfully on stable Rust. Tests pass. No regressions from dependency upgrades or trait signature changes.
+6. **Compiles and passes**: All changes build on stable Rust, all tests pass.
