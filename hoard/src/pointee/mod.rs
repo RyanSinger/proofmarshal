@@ -23,8 +23,10 @@ pub trait Pointee {
     /// Error type returned when metadata is invalid for this type.
     type LayoutError : 'static + std::error::Error + Send;
 
+    /// Extracts the metadata from a fat pointer.
     fn metadata(this: *const Self) -> Self::Metadata;
 
+    /// Returns the metadata for a sized type. Only meaningful when `Self: Sized`.
     fn sized_metadata() -> Self::Metadata
         where Self: Sized
     {
@@ -68,6 +70,7 @@ impl<T> Pointee for T {
     }
 }
 
+/// Error returned when a slice's metadata would produce a layout exceeding the maximum allocation size.
 #[derive(Debug, Error, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[error("slice layout exceeds maximum allocation size")]
 #[non_exhaustive]

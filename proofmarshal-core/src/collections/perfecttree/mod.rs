@@ -95,6 +95,7 @@ pub enum Kind<Leaf, Tip> {
 }
 
 impl<T, P: Ptr, D: Digest> PerfectTree<T, P, D> {
+    /// Joins two equal height trees into a single tree one level higher. Returns `Err` if the heights differ or maximum height is reached.
     pub fn try_join(left: PerfectTree<T, P, D>, right: PerfectTree<T, P, D>) -> Result<Self, (PerfectTree<T, P, D>, PerfectTree<T, P, D>)>
         where P: Default
     {
@@ -102,6 +103,7 @@ impl<T, P: Ptr, D: Digest> PerfectTree<T, P, D> {
         Ok(Self::from(tip))
     }
 
+    /// Creates a new single element tree (leaf).
     pub fn new_leaf(value: T) -> Self
         where P: Default
     {
@@ -129,6 +131,7 @@ impl<T, P: Ptr, D: Digest> From<Tip<T, P, D>> for PerfectTree<T, P, D> {
 }
 
 impl<T, P: Ptr, D: Digest> PerfectTree<T, P, D> {
+    /// Consumes this tree and returns either a `Leaf` or a `Tip`, depending on height.
     pub fn into_kind(self) -> Kind<Leaf<T, P, D>, Tip<T, P, D>> {
         let height = self.height();
         let node = self.into_raw_node();
@@ -147,6 +150,7 @@ impl<T, P: Ptr, D: Digest> PerfectTree<T, P, D>
 where T: Load,
       P::Zone: AsZone<T::Zone>,
 {
+    /// Consumes this tree and returns the owned item at the given index.
     pub fn into_get(self, idx: usize) -> Option<T>
         where P: Get
     {
@@ -191,14 +195,17 @@ where T: Load,
 }
 
 impl<T, P: Ptr, D: Digest> PerfectTreeDyn<T, P, D> {
+    /// Returns the height of this tree.
     pub fn height(&self) -> Height {
         self.height.to_height()
     }
 
+    /// Returns the number of items in this tree.
     pub fn len(&self) -> NonZeroLength {
         NonZeroLength::from_height(self.height())
     }
 
+    /// Returns the kind (leaf or tip) of this tree as borrowed references.
     pub fn kind(&self) -> Kind<&Leaf<T, P, D>, &TipDyn<T, P, D>> {
         if let Ok(height) = NonZeroHeight::try_from(self.height()) {
             let tip = unsafe { TipDyn::from_raw_node_ref(&self.raw, height) };
@@ -209,6 +216,7 @@ impl<T, P: Ptr, D: Digest> PerfectTreeDyn<T, P, D> {
         }
     }
 
+    /// Returns the kind (leaf or tip) of this tree as mutable references.
     pub fn kind_mut(&mut self) -> Kind<&mut Leaf<T, P, D>, &mut TipDyn<T, P, D>> {
         if let Ok(height) = NonZeroHeight::try_from(self.height()) {
             let tip = unsafe { TipDyn::from_raw_node_mut(&mut self.raw, height) };

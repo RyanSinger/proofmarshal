@@ -37,6 +37,12 @@ impl<T: ?Sized + Pointee, P: Ptr> Drop for Bag<T, P> {
 }
 
 impl<T: ?Sized + Pointee, P: Ptr> Bag<T, P> {
+    /// Constructs a `Bag` from a raw pointer and metadata.
+    ///
+    /// # Safety
+    ///
+    /// The caller must ensure `ptr` owns valid data of type `T` with the given metadata,
+    /// and that dropping the `Bag` will correctly deallocate via `ptr.dealloc()`.
     pub unsafe fn from_raw_parts(ptr: P, metadata: T::Metadata) -> Self {
         Self {
             marker: PhantomData,
@@ -45,6 +51,7 @@ impl<T: ?Sized + Pointee, P: Ptr> Bag<T, P> {
         }
     }
 
+    /// Consumes the `Bag` without running the destructor, returning the raw pointer and metadata.
     pub fn into_raw_parts(self) -> (P, T::Metadata) {
         let this = ManuallyDrop::new(self);
 
@@ -54,26 +61,31 @@ impl<T: ?Sized + Pointee, P: Ptr> Bag<T, P> {
         }
     }
 
+    /// Returns a reference to the underlying pointer.
     pub fn ptr(&self) -> &P {
         &self.ptr
     }
 
+    /// Returns the pointee metadata (e.g. `()` for sized types, `usize` for slices).
     pub fn metadata(&self) -> T::Metadata {
         self.metadata
     }
 
+    /// Tries to get a reference to the in memory (dirty) data, returning the clean pointer on failure.
     pub fn try_get_dirty(&self) -> Result<&T, P::Clean> {
         unsafe {
             self.ptr.try_get_dirty::<T>(self.metadata())
         }.map(|r| r.trust())
     }
 
+    /// Tries to get a mutable reference to the in memory (dirty) data, returning the clean pointer on failure.
     pub fn try_get_dirty_mut(&mut self) -> Result<&mut T, P::Clean> {
         unsafe {
             self.ptr.try_get_dirty_mut::<T>(self.metadata())
         }.map(|r| r.trust())
     }
 
+    /// Tries to take ownership of the in memory (dirty) data, returning the clean pointer on failure.
     pub fn try_take_dirty(self) -> Result<T::Owned, P::Clean>
         where T: IntoOwned
     {
@@ -90,6 +102,7 @@ where T: LoadRef,
       P::Zone: AsZone<T::Zone>,
 {
     #[track_caller]
+    /// Gets a reference to the contained value, loading from the zone if necessary. Panics on failure.
     pub fn get<'a>(&'a self) -> Ref<'a, T>
         where P: Get
     {
@@ -98,6 +111,7 @@ where T: LoadRef,
         }.trust()
     }
 
+    /// Tries to get a reference to the contained value, loading from the zone if necessary.
     pub fn try_get<'a>(&'a self) -> Result<Ref<'a, T>, P::Error>
         where P: TryGet
     {
@@ -107,6 +121,7 @@ where T: LoadRef,
         }
     }
 
+    /// Gets a mutable reference to the contained value, loading from the zone if necessary. Panics on failure.
     pub fn get_mut<'a>(&'a mut self) -> &'a mut T
         where P: GetMut
     {
@@ -115,6 +130,7 @@ where T: LoadRef,
         }.trust()
     }
 
+    /// Tries to get a mutable reference to the contained value, loading from the zone if necessary.
     pub fn try_get_mut<'a>(&'a mut self) -> Result<&'a mut T, P::Error>
         where P: TryGetMut
     {
@@ -136,6 +152,7 @@ where T: fmt::Debug, P: fmt::Debug,
     }
 }
 
+/// Errors that can occur when decoding a `Bag` from bytes.
 #[derive(Error)]
 pub enum DecodeBagBytesError<T: ?Sized + BlobDyn, P: PtrBlob> {
     #[error("failed to decode bag pointer")]
@@ -216,6 +233,7 @@ where T: LoadRef,
     }
 }
 
+/// In progress save operation for a `Bag`.
 pub struct BagSavePoll<Q, T: ?Sized + SaveRef<Q>, P: Ptr> {
     metadata: T::Metadata,
     state: State<Q, T, P>,

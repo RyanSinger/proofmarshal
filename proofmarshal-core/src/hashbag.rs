@@ -52,6 +52,7 @@ impl<T: ?Sized + Pointee, P: Ptr, D: Digest> HashBag<T, P, D>
 where T: LoadRef,
       P::Zone: AsZone<T::Zone>,
 {
+    /// Returns a mutable reference to the contents, invalidating the cached digest.
     pub fn get_mut<'a>(&'a mut self) -> &'a mut T
         where P: GetMut
     {
@@ -60,6 +61,7 @@ where T: LoadRef,
         r
     }
 
+    /// Tries to return a mutable reference to the contents, invalidating the cached digest on success.
     pub fn try_get_mut<'a>(&'a mut self) -> Result<&'a mut T, P::Error>
         where P: TryGetMut
     {
@@ -72,6 +74,7 @@ where T: LoadRef,
 impl<T: ?Sized + Pointee, P: Ptr, D: Digest> HashBag<T, P, D>
 where T: CommitRef,
 {
+    /// Returns the hash commit of the target value, computing it lazily if not cached.
     pub fn target_hash_commit(&self) -> HashCommit<T::CommitmentDyn, D> {
         self.try_target_hash_commit()
             .unwrap_or_else(|| self.calc_target_hash_commit())
@@ -84,6 +87,7 @@ where T: CommitRef,
         commit
     }
 
+    /// Returns the cached hash commit if available, without recomputing.
     pub fn try_target_hash_commit(&self) -> Option<HashCommit<T::CommitmentDyn, D>> {
         self.digest.get().map(HashCommit::from_digest)
     }
@@ -97,6 +101,7 @@ impl<T: ?Sized + Pointee, P: Ptr, D: Digest> Deref for HashBag<T, P, D> {
     }
 }
 
+/// Errors that can occur when decoding a `HashBag` from bytes.
 #[derive(Debug, Error)]
 pub enum DecodeHashBagBytesError<Digest: std::error::Error, Bag: std::error::Error> {
     #[error("failed to decode hash bag digest: {0}")]

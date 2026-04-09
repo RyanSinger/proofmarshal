@@ -1,5 +1,6 @@
 use super::*;
 
+/// Errors that can occur when decoding an `Option` from bytes.
 #[derive(Error, Debug)]
 pub enum DecodeOptionBytesError<E: std::fmt::Debug> {
     #[error("invalid option discriminant byte (expected 0 or 1)")]

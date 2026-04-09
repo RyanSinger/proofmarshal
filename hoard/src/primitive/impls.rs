@@ -36,6 +36,7 @@ impl Primitive for () {
     }
 }
 
+/// Error returned when a byte value other than 0 or 1 is decoded as a `bool`.
 #[derive(Error, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 #[error("invalid boolean byte value (expected 0 or 1)")]
@@ -88,6 +89,7 @@ impl_ints! {
     i8, i16, i32, i64, i128,
 }
 
+/// Error returned when a `NonZero*` integer type is decoded from a zero value.
 #[derive(Error, Debug)]
 #[non_exhaustive]
 #[error("non-zero integer decoded as zero")]

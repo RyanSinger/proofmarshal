@@ -32,11 +32,15 @@ pub struct HeightDyn([()]);
 #[derive(Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct NonZeroHeightDyn([()]);
 
+/// Trait for types that can be converted to a `Height`.
 pub trait ToHeight {
+    /// Converts this value to a `Height`.
     fn to_height(&self) -> Height;
 }
 
+/// Trait for types that can be converted to a `NonZeroHeight`.
 pub trait ToNonZeroHeight {
+    /// Converts this value to a `NonZeroHeight`.
     fn to_nonzero_height(&self) -> NonZeroHeight;
 }
 
@@ -81,6 +85,7 @@ impl From<NonZeroHeight> for u8 {
     }
 }
 
+/// Error returned when a height value is out of the valid range `0 ..= 63`.
 #[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
 #[error("out of range")]
 #[non_exhaustive]
@@ -128,7 +133,9 @@ impl TryFrom<usize> for NonZeroHeight {
 }
 
 impl Height {
+    /// The maximum valid height (63), corresponding to 2^63 items.
     pub const MAX: u8 = 63;
+    /// Height zero, representing a single leaf.
     pub const ZERO: Self = unsafe { Self::new_unchecked(0) };
 
     #[inline(always)]
@@ -137,6 +144,7 @@ impl Height {
     }
 
     #[inline(always)]
+    /// Creates a new `Height` if the value is in range.
     pub fn new(n: u8) -> Option<Self> {
         if n <= Self::MAX {
             Some(Self(n))
@@ -145,22 +153,26 @@ impl Height {
         }
     }
 
+    /// Creates a `Height` without validating the value. The caller must ensure `n <= 63`.
     pub const unsafe fn new_unchecked(n: u8) -> Self {
         Self(n)
     }
 
+    /// Returns the raw height value.
     #[inline(always)]
     pub const fn get(self) -> u8 {
         self.0
     }
 
     #[inline(always)]
+    /// Returns the number of items at this height: 2^height.
     pub fn len(self) -> usize {
         self.assert_valid();
         1 << self.0
     }
 
     #[inline]
+    /// Tries to increment the height by one, returning `None` if already at the maximum.
     pub fn try_increment(self) -> Option<NonZeroHeight> {
         if self.0 < Self::MAX {
             let n = unsafe { NonZeroU8::new_unchecked(self.0 + 1) };
@@ -180,6 +192,7 @@ impl NonZeroHeight {
     }
 
     #[inline(always)]
+    /// Creates a new `NonZeroHeight` if the value is in range.
     pub fn new(n: NonZeroU8) -> Option<Self> {
         if n.get() <= Height::MAX {
             Some(Self(n))
@@ -189,14 +202,17 @@ impl NonZeroHeight {
     }
 
     #[inline(always)]
+    /// Returns the raw non-zero height value.
     pub fn get(self) -> NonZeroU8 {
         self.0
     }
 
+    /// Creates a `NonZeroHeight` without validating the value. The caller must ensure `n.get() <= 63`.
     pub const unsafe fn new_unchecked(n: NonZeroU8) -> Self {
         Self(n)
     }
 
+    /// Decrements the height by one, returning a `Height`.
     pub fn decrement(self) -> Height {
         Height::new(self.0.get() - 1)
                .unwrap_or_else(|| unsafe { unreachable_unchecked!() })
@@ -252,6 +268,7 @@ impl fmt::Debug for NonZeroHeightDyn {
 }
 
 
+/// A placeholder height that panics when converted. Used as a default type parameter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 #[non_exhaustive]
 pub struct DummyHeight;
@@ -262,6 +279,7 @@ impl ToHeight for DummyHeight {
     }
 }
 
+/// A placeholder non-zero height that panics when converted. Used as a default type parameter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 #[non_exhaustive]
 pub struct DummyNonZeroHeight;

@@ -109,6 +109,7 @@ impl<T: ?Sized + BlobDyn> fmt::Debug for ValidBytes<'_, T> {
 impl<'a, T: ?Sized> Bytes<'a, T>
 where T: BlobDyn + Pointee
 {
+    /// Tries to create `Bytes` from a byte slice and metadata, validating the length matches.
     pub fn try_from_slice(slice: &'a [u8], metadata: T::Metadata) -> Result<Self, TryFromSliceError<T::LayoutError>> {
         let expected_len = T::try_size(metadata)
                              .map_err(TryFromSliceError::Metadata)?;
@@ -122,6 +123,11 @@ where T: BlobDyn + Pointee
         }
     }
 
+    /// Creates `Bytes` without checking that the pointer is valid or the length is correct.
+    ///
+    /// # Safety
+    ///
+    /// The caller must ensure the pointer is valid for reading `try_size(metadata)` bytes.
     pub unsafe fn new_unchecked(ptr: *const u8, metadata: T::Metadata) -> Self {
         let ptr = T::make_fat_ptr(ptr as *const (), metadata);
         Self {
@@ -130,10 +136,12 @@ where T: BlobDyn + Pointee
         }
     }
 
+    /// Returns the pointee metadata for this byte buffer.
     pub fn metadata(&self) -> T::Metadata {
         T::metadata(self.ptr)
     }
 
+    /// Creates a `StructCursor` for reading fields sequentially from this byte buffer.
     pub fn struct_fields(self) -> StructCursor<'a, T> {
         StructCursor {
             bytes: self,
@@ -141,12 +149,14 @@ where T: BlobDyn + Pointee
         }
     }
 
+    /// Marks these bytes as validated, wrapping them in `ValidBytes`.
     pub fn assume_valid(self) -> ValidBytes<'a, T> {
         ValidBytes(self)
     }
 }
 
 impl<'a, T: ?Sized + BlobDyn> StructCursor<'a, T> {
+    /// Decodes the next field from the struct cursor, advancing the position.
     pub fn decode_field<F: Blob>(&mut self) -> Result<MaybeValid<F>, F::DecodeBytesError> {
         let field_bytes = self.bytes.get(self.idx .. self.idx + F::SIZE)
                                         .expect("overflow");
@@ -156,11 +166,13 @@ impl<'a, T: ?Sized + BlobDyn> StructCursor<'a, T> {
         Ok(field)
     }
 
+    /// Decodes the next field and immediately trusts the result.
     pub fn trust_field<F: Blob>(&mut self) -> Result<F, F::DecodeBytesError> {
         self.decode_field()
             .map(|maybe| maybe.trust())
     }
 
+    /// Asserts that all bytes have been consumed, returning the original `Bytes`. Panics if bytes remain.
     #[track_caller]
     pub fn assert_done(self) -> Bytes<'a, T> {
         assert_eq!(self.idx, self.bytes.len(), "not all bytes used");
@@ -168,10 +180,13 @@ impl<'a, T: ?Sized + BlobDyn> StructCursor<'a, T> {
     }
 }
 
+/// Errors returned when constructing `Bytes` or `BytesUninit` from a slice.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum TryFromSliceError<LayoutError> {
+    /// The metadata was invalid for this type.
     Metadata(LayoutError),
+    /// The slice length did not match the expected blob size.
     WrongSize,
 }
 
@@ -214,6 +229,7 @@ impl<'a, T: Blob> TryFrom<&'a mut [MaybeUninit<u8>]> for BytesUninit<'a, T> {
 }
 
 impl<'a, T: ?Sized + BlobDyn> BytesUninit<'a, T> {
+    /// Creates a `BytesUninit` from a mutable byte slice and metadata.
     pub fn from_bytes(slice: &'a mut [u8], metadata: T::Metadata) -> Result<Self, T::LayoutError> {
         let blob_size = T::try_size(metadata)?;
         assert_eq!(slice.len(), blob_size);
@@ -222,6 +238,11 @@ impl<'a, T: ?Sized + BlobDyn> BytesUninit<'a, T> {
         unsafe { Ok(Self::new_unchecked(ptr)) }
     }
 
+    /// Creates a `BytesUninit` without validating the pointer or size.
+    ///
+    /// # Safety
+    ///
+    /// The caller must ensure the pointer is valid for writing `try_size(metadata)` bytes.
     pub unsafe fn new_unchecked(ptr: *mut T) -> Self {
         Self {
             marker: PhantomData,
@@ -229,6 +250,7 @@ impl<'a, T: ?Sized + BlobDyn> BytesUninit<'a, T> {
         }
     }
 
+    /// Returns the pointee metadata for this buffer.
     pub fn metadata(&self) -> T::Metadata {
         T::metadata(self.ptr)
     }
@@ -253,6 +275,7 @@ impl<'a, T: ?Sized + BlobDyn> BytesUninit<'a, T> {
         }
     }
 
+    /// Begins writing a struct by creating a `WriteStruct` cursor.
     pub fn write_struct(self) -> WriteStruct<'a, T> {
         WriteStruct {
             bytes: self,
@@ -261,12 +284,14 @@ impl<'a, T: ?Sized + BlobDyn> BytesUninit<'a, T> {
     }
 }
 
+/// Cursor for writing fields sequentially into a `BytesUninit` buffer.
 pub struct WriteStruct<'a, T: ?Sized + BlobDyn> {
     bytes: BytesUninit<'a, T>,
     written: usize,
 }
 
 impl<'a, T: ?Sized + BlobDyn> WriteStruct<'a, T> {
+    /// Writes a single field value, advancing the write position.
     #[track_caller]
     pub fn write_field<F: Blob>(mut self, blob: &F) -> Self {
         let field_bytes = self.bytes.get_mut(self.written .. self.written + F::SIZE)
@@ -278,6 +303,7 @@ impl<'a, T: ?Sized + BlobDyn> WriteStruct<'a, T> {
         self
     }
 
+    /// Writes `len` zero bytes as padding, advancing the write position.
     #[track_caller]
     pub fn write_padding(mut self, len: usize) -> Self {
         for b in self.bytes.get_mut(self.written .. self.written + len).expect("overflow") {
@@ -287,6 +313,7 @@ impl<'a, T: ?Sized + BlobDyn> WriteStruct<'a, T> {
         self
     }
 
+    /// Finishes writing, asserting that exactly all bytes have been written. Panics if bytes remain.
     #[track_caller]
     pub fn done(self) -> Bytes<'a, T> {
         assert_eq!(self.bytes.len(), self.written, "not all bytes written");

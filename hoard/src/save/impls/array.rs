@@ -14,6 +14,7 @@ where T::DstBlob: Copy + Default
     }
 }
 
+/// In progress save operation for a fixed size array.
 pub struct ArraySavePoll<T, const N: usize> {
     idx: usize,
     polls: [T; N],

@@ -2,6 +2,7 @@ use super::*;
 
 use std::fmt;
 
+/// Error returned when decoding a fixed size array from bytes fails.
 #[derive(Error, Debug)]
 #[error("failed to decode array element at index {idx}: {err:?}")]
 pub struct DecodeArrayBytesError<E: fmt::Debug, const N: usize> {

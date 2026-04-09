@@ -34,14 +34,17 @@ pub trait Hasher {
     /// The digest type produced by this hasher.
     type Output;
 
+    /// Feeds a byte slice into the hasher.
     fn hash_bytes(&mut self, buf: &[u8]);
 
+    /// Feeds `len` zero bytes into the hasher.
     fn hash_zeros(&mut self, len: usize) {
         for _ in 0 .. len {
             self.hash_bytes(&[0]);
         }
     }
 
+    /// Encodes a blob to bytes and feeds those bytes into the hasher.
     fn hash_blob<T: Blob>(&mut self, blob: &T) {
         if T::SIZE <= mem::size_of::<MaybeUninit<[T; 3]>>() {
             let mut buf: MaybeUninit<[T; 3]> = MaybeUninit::uninit();
@@ -60,23 +63,29 @@ pub trait Hasher {
         }
     }
 
+    /// Hashes a value's commitment into the hasher.
     fn hash_commitment<T: Commit>(&mut self, value: &T) {
         self.hash_blob(&value.to_commitment())
     }
 
+    /// Finalizes the hash and returns the digest.
     fn finish(self) -> Self::Output;
 }
 
 /// A type for which there exists a canonical fixed-size commitment.
 pub trait Commit {
+    /// The blob type of the commitment.
     type Commitment : 'static + Blob;
 
+    /// Produces the canonical commitment for this value.
     fn to_commitment(&self) -> Self::Commitment;
 
+    /// Encodes the commitment directly into bytes.
     fn encode_commitment_bytes<'a>(&self, dst: BytesUninit<'a, Self::Commitment>) -> Bytes<'a, Self::Commitment> {
         Blob::encode_bytes(&self.to_commitment(), dst)
     }
 
+    /// Hashes this value's commitment using the given hasher.
     fn hash_commitment_with<H: Hasher>(&self, mut hasher: H) -> H::Output {
         hasher.hash_blob(&self.to_commitment());
         hasher.finish()
@@ -88,13 +97,18 @@ pub trait Commit {
 /// There is a blanket implementation for all `T: Commit`, so you only need to implement
 /// this directly for dynamically sized types like slices.
 pub trait CommitRef {
+    /// Whether the metadata should be included when hashing the commitment.
     const HASH_COMMITMENT_METADATA: bool;
+    /// The dynamically sized commitment type.
     type CommitmentDyn : 'static + ?Sized + BlobDyn;
 
+    /// Returns the metadata for the dynamically sized commitment.
     fn commitment_metadata(&self) -> <Self::CommitmentDyn as Pointee>::Metadata;
 
+    /// Encodes the commitment into a dynamically sized byte buffer.
     fn encode_commitment_bytes_dyn<'a>(&self, dst: BytesUninit<'a, Self::CommitmentDyn>) -> Bytes<'a, Self::CommitmentDyn>;
 
+    /// Hashes the dynamically sized commitment using the given hasher.
     fn hash_commitment_dyn_with<H: Hasher>(&self, hasher: H) -> H::Output;
 }
 
@@ -179,6 +193,7 @@ where D: AsMut<U>
 }
 
 impl<T: ?Sized + BlobDyn, D: Digest> HashCommit<T, D> {
+    /// Creates a `HashCommit` from a committable value, hashing if the commitment exceeds the digest size.
     pub fn new<U>(value: &U) -> Self
         where U: ?Sized + CommitRef<CommitmentDyn=T>
     {
@@ -204,6 +219,7 @@ impl<T: ?Sized + BlobDyn, D: Digest> HashCommit<T, D> {
 }
 
 impl<T: ?Sized, D: Digest> HashCommit<T, D> {
+    /// Wraps a raw digest value as a `HashCommit`.
     pub fn from_digest(digest: D) -> Self {
         Self {
             marker: PhantomData,
@@ -211,10 +227,12 @@ impl<T: ?Sized, D: Digest> HashCommit<T, D> {
         }
     }
 
+    /// Returns the inner digest value.
     pub fn digest(&self) -> D {
         self.digest
     }
 
+    /// Reinterprets this `HashCommit` as being for a different type, preserving the digest.
     pub fn cast<U>(self) -> HashCommit<U, D> {
         HashCommit::from_digest(self.digest())
     }

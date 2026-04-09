@@ -15,10 +15,14 @@ pub mod impls;
 /// value types like integers, booleans, and fixed size byte arrays. The blanket
 /// implementations will derive `Blob`, `Load`, and `Save` automatically.
 pub trait Primitive : 'static + Copy {
+    /// The error type returned when decoding fails.
     type DecodeBytesError : 'static + std::error::Error + Send;
+    /// The fixed size (in bytes) of the serialized form.
     const BLOB_SIZE: usize;
 
+    /// Encodes this value into the provided uninitialized byte buffer.
     fn encode_blob_bytes<'a>(&self, dst: BytesUninit<'a, Self>) -> Bytes<'a, Self>;
+    /// Decodes a value from a byte buffer.
     fn decode_blob_bytes(blob: Bytes<'_, Self>) -> Result<Self, Self::DecodeBytesError>;
 }
 
@@ -58,6 +62,7 @@ impl<Q, T: Primitive> Save<Q> for T {
     }
 }
 
+/// In progress save operation for a `Primitive` value. Always immediately ready.
 #[derive(Debug)]
 #[repr(transparent)]
 pub struct PrimitiveSavePoll<Q, T> {

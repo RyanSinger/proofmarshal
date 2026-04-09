@@ -4,6 +4,7 @@ use super::*;
 
 use crate::pointee::SliceLayoutError;
 
+/// Error returned when decoding a slice from bytes fails at a particular element.
 #[derive(Debug, Error)]
 #[error("failed to decode slice element at index {idx}: {err}")]
 pub struct DecodeSliceBytesError<E: std::error::Error> {

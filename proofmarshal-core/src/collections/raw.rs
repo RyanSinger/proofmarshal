@@ -32,6 +32,7 @@ pub struct Pair<T, P, D: Digest = Sha256Digest> {
 }
 
 impl<T, P, D: Digest> Pair<T, P, D> {
+    /// Returns mutable references to both children simultaneously.
     pub fn split_mut(&mut self) -> (&mut Node<T, P, D>, &mut Node<T, P, D>) {
         (&mut self.left,
          &mut self.right)
@@ -39,6 +40,7 @@ impl<T, P, D: Digest> Pair<T, P, D> {
 }
 
 impl<T, P, D: Digest> Node<T, P, D> {
+    /// Creates a new `Node` with an optional cached digest and a pointer.
     pub fn new(digest: Option<D>, ptr: P) -> Self {
         Self {
             marker: PhantomData,
@@ -47,15 +49,18 @@ impl<T, P, D: Digest> Node<T, P, D> {
         }
     }
 
+    /// Consumes this node, returning its digest and pointer.
     pub fn into_raw_parts(self) -> (Option<D>, P) {
         (self.digest.into_inner(),
          self.ptr)
     }
 
+    /// Returns the cached digest, if one has been computed.
     pub fn digest(&self) -> Option<D> {
         self.digest.get()
     }
 
+    /// Sets the cached digest.
     pub fn set_digest(&self, digest: D) {
         self.digest.set(Some(digest));
     }

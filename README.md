@@ -39,23 +39,57 @@ Add the dependency to your `Cargo.toml`:
 proofmarshal-core = { git = "https://github.com/proofmarshal/proofmarshal" }
 ```
 
-Here is a minimal example that creates an MMR (the Merkle equivalent of a `Vec`) on the heap:
+Here is a minimal example that creates an MMR on the heap, saves it to bytes, and loads it back:
 
 ```rust
-use hoard::prelude::*;
+use hoard::bag::Bag;
+use hoard::ptr::Heap;
+use hoard::ptr::key::{Key, KeyMut};
+use hoard::ptr::key::offset::OffsetSaver;
+use hoard::ptr::Get;
+
 use proofmarshal_core::collections::mmr::MMR;
+use proofmarshal_core::commit::{Commit, HashCommit};
 
-// Create an empty MMR storing u32 values on the heap.
+// 1. Build an MMR (Merkle Mountain Range) on the heap.
 let mut mmr = MMR::<u32, Heap>::new();
-
-// Push values into it.
 mmr.try_push(42).unwrap();
 mmr.try_push(43).unwrap();
+mmr.try_push(44).unwrap();
 
 // Retrieve values by index.
 assert_eq!(mmr.get(0).unwrap(), &42);
 assert_eq!(mmr.get(1).unwrap(), &43);
+assert_eq!(mmr.get(2).unwrap(), &44);
+
+// 2. Save the MMR to a byte buffer.
+let saver = OffsetSaver::new(&[][..]);
+let (offset, buf) = saver.try_save(&mmr).unwrap();
+
+// 3. Load the MMR back from the byte buffer.
+let map: &[u8] = &buf;
+let key = Key::<[u8]>::from_blob(offset, &map);
+let bag: Bag<MMR<u32, Key<[u8]>>, _> = unsafe { Bag::from_raw_parts(key, ()) };
+let loaded = bag.get();
+
+// 4. Verify the data survived the round trip.
+assert_eq!(loaded.get(0).unwrap(), &42);
+assert_eq!(loaded.get(1).unwrap(), &43);
+assert_eq!(loaded.get(2).unwrap(), &44);
+
+// 5. Copy on write: load into a mutable bag and append more data.
+let keymut = KeyMut::Key(key);
+let mut bag_mut: Bag<MMR<u32, KeyMut<[u8]>>, _> =
+    unsafe { Bag::from_raw_parts(keymut, ()) };
+let mmr_mut = bag_mut.get_mut();
+mmr_mut.try_push(45).unwrap();
+
+// 6. Re save with the original map for resolving clean pointers.
+let saver2 = OffsetSaver::new(map);
+let (offset2, buf2) = saver2.try_save(mmr_mut).unwrap();
 ```
+
+For more details, see the integration tests in `proofmarshal-core/src/lib.rs`.
 
 ## Status
 

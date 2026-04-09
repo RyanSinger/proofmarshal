@@ -53,6 +53,7 @@ impl<T: Commit, P: Ptr, D: Digest> Commit for Leaf<T, P, D> {
 }
 
 impl<T, P: Ptr, D: Digest> Leaf<T, P, D> {
+    /// Creates a new leaf node containing the given value.
     pub fn new(value: T) -> Self
         where P: Default,
     {
@@ -61,6 +62,7 @@ impl<T, P: Ptr, D: Digest> Leaf<T, P, D> {
 }
 
 impl<T, P: Ptr, D: Digest> Leaf<T, P, D> {
+    /// Creates a leaf from a pre-existing bag with an optional cached digest.
     pub fn new_unchecked(digest: Option<D>, bag: Bag<T, P>) -> Self {
         let (ptr, ()) = bag.into_raw_parts();
         let raw = raw::Node::new(digest, ptr);
@@ -84,6 +86,7 @@ impl<T, P: Ptr, D: Digest> Leaf<T, P, D> {
         &mut *(raw as *mut _ as *mut _)
     }
 
+    /// Consumes this leaf, returning the underlying raw node.
     pub fn into_raw(self) -> raw::Node<T, P, D> {
         let this = ManuallyDrop::new(self);
         unsafe {
@@ -121,6 +124,7 @@ impl<T, P: Ptr, D: Digest> Leaf<T, P, D>
 where T: Load,
       P::Zone: AsZone<T::Zone>,
 {
+    /// Returns a reference to the leaf's value, loading from the zone if necessary.
     pub fn get(&self) -> Ref<T>
         where P: Get
     {
@@ -130,6 +134,7 @@ where T: Load,
         }
     }
 
+    /// Returns a mutable reference to the leaf's value, invalidating the cached digest.
     pub fn get_mut(&mut self) -> &mut T
         where P: GetMut
     {
@@ -139,6 +144,7 @@ where T: Load,
         }
     }
 
+    /// Consumes this leaf and returns the owned value.
     pub fn take(self) -> T
         where P: Get
     {
@@ -151,6 +157,7 @@ where T: Load,
 }
 
 impl<T, P: Ptr, D: Digest> Leaf<T, P, D> {
+    /// Tries to get a reference to the in memory (dirty) data.
     pub fn try_get_dirty(&self) -> Result<&T, P::Clean> {
         unsafe {
             self.raw.try_get_dirty(())

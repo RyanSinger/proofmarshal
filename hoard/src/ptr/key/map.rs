@@ -14,12 +14,17 @@ use super::*;
 /// Implementations include `[u8]` (byte slice), which maps `Offset` keys to byte ranges.
 /// Custom implementations could map to files, databases, or network resources.
 pub trait Map {
+    /// An identifier for this map instance, used in error reporting.
     type Id : 'static + Send + Copy + fmt::Debug + PartialEq + Eq;
+    /// The error type for map access failures.
     type Error : error::Error + 'static + Send;
+    /// The key type used to look up blobs (e.g. `Offset` for byte slices).
     type Key : PtrBlob;
 
+    /// Returns this map's unique identifier.
     fn id(&self) -> Self::Id;
 
+    /// Looks up a blob by key and passes it to the provided callback.
     fn get_blob_with<T: ?Sized, F, R>(&self, key: Self::Key, metadata: T::Metadata, f: F) -> Result<R, Self::Error>
         where F: FnOnce(Bytes<T>) -> R,
               T: BlobDyn;
@@ -47,10 +52,12 @@ impl<'a, M: ?Sized + Map> Zone for &'a M {
     type Id = M::Id;
 }
 
+/// Error returned when a `[u8]` map access is out of bounds.
 #[derive(Debug, Error, PartialEq, Eq)]
 #[error("slice map access out of bounds")]
 pub struct SliceError;
 
+/// The identity of a `[u8]` slice map, derived from its memory address and length.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SliceId(NonNull<[u8]>);
 unsafe impl Send for SliceId {}

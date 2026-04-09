@@ -62,18 +62,47 @@ impl Zone for () {
 /// to dirty (copy on write). The `try_get_dirty` family of methods attempt to access the dirty
 /// value, returning `Err(Clean)` if the pointer is in its clean state.
 pub trait Ptr : Sized {
+    /// The zone this pointer operates in.
     type Zone : Zone;
+    /// The clean (serialized, no deallocation needed) form of this pointer.
     type Clean : PtrClean<Zone = Self::Zone, Blob = Self::Blob>;
+    /// The raw serialized form of this pointer.
     type Blob : PtrBlob;
 
+    /// Wraps a clean pointer as a `Ptr`.
     fn from_clean(clean: Self::Clean) -> Self;
 
+    /// Deallocates the data behind this pointer.
+    ///
+    /// # Safety
+    ///
+    /// Must only be called once. The metadata must match the type that was originally allocated.
     unsafe fn dealloc<T: ?Sized + Pointee>(&mut self, metadata: T::Metadata);
+    /// Attempts to get a reference to in memory data, returning the clean pointer if the data is not loaded.
+    ///
+    /// # Safety
+    ///
+    /// The metadata must be correct for the type `T` behind this pointer.
     unsafe fn try_get_dirty<T: ?Sized + Pointee>(&self, metadata: T::Metadata) -> Result<MaybeValid<&T>, Self::Clean>;
+    /// Attempts to get a mutable reference to in memory data, returning the clean pointer if the data is not loaded.
+    ///
+    /// # Safety
+    ///
+    /// The metadata must be correct for the type `T` behind this pointer.
     unsafe fn try_get_dirty_mut<T: ?Sized + Pointee>(&mut self, metadata: T::Metadata) -> Result<MaybeValid<&mut T>, Self::Clean>;
+    /// Attempts to take ownership of dirty data via a callback, returning the clean pointer if the data is not loaded.
+    ///
+    /// # Safety
+    ///
+    /// The metadata must be correct for the type `T` behind this pointer.
     unsafe fn try_take_dirty_then<T: ?Sized + Pointee, F, R>(self, metadata: T::Metadata, f: F) -> Result<R, Self::Clean>
         where F: FnOnce(MaybeValid<RefOwn<T>>) -> R;
 
+    /// Attempts to take ownership of dirty data, returning the clean pointer if the data is not loaded.
+    ///
+    /// # Safety
+    ///
+    /// The metadata must be correct for the type `T` behind this pointer.
     unsafe fn try_take_dirty<T: ?Sized>(self, metadata: T::Metadata) -> Result<MaybeValid<T::Owned>, Self::Clean>
         where T: Pointee + IntoOwned
     {
@@ -82,6 +111,7 @@ pub trait Ptr : Sized {
         })
     }
 
+    /// Allocates a value behind this pointer type, returning a `Bag`.
     fn alloc<T: ?Sized + Pointee>(src: impl Take<T>) -> Bag<T, Self>
         where Self: Default
     {
@@ -92,11 +122,16 @@ pub trait Ptr : Sized {
 
 /// Needs no deallocation; data available.
 pub trait PtrClean : Copy {
+    /// The zone this clean pointer operates in.
     type Zone : Zone;
+    /// The raw serialized form.
     type Blob : PtrBlob;
 
+    /// Returns the zone for this pointer.
     fn zone(&self) -> Self::Zone;
+    /// Converts this clean pointer to its raw blob form.
     fn to_blob(self) -> Self::Blob;
+    /// Reconstructs a clean pointer from its blob form and a zone reference.
     fn from_blob(blob: Self::Blob, zone: &Self::Zone) -> Self;
 }
 
@@ -162,15 +197,30 @@ pub trait TryGet : Ptr {
     /// The error type returned when loading fails.
     type Error;
 
+    /// Attempts to load and return a reference to the data behind this pointer.
+    ///
+    /// # Safety
+    ///
+    /// The metadata must be correct for the type `T` behind this pointer.
     unsafe fn try_get<T: ?Sized>(&self, metadata: T::Metadata) -> Result<MaybeValid<Ref<T>>, Self::Error>
         where T: LoadRef,
               Self::Zone: AsZone<T::Zone>;
 
+    /// Attempts to take ownership of the data via a callback, loading from the zone if necessary.
+    ///
+    /// # Safety
+    ///
+    /// The metadata must be correct for the type `T` behind this pointer.
     unsafe fn try_take_then<T: ?Sized, F, R>(self, metadata: T::Metadata, f: F) -> Result<R, Self::Error>
         where T: LoadRef,
               Self::Zone: AsZone<T::Zone>,
               F: FnOnce(MaybeValid<RefOwn<T>>) -> R;
 
+    /// Attempts to take ownership of the data, loading from the zone if necessary.
+    ///
+    /// # Safety
+    ///
+    /// The metadata must be correct for the type `T` behind this pointer.
     unsafe fn try_take<T: ?Sized>(self, metadata: T::Metadata) -> Result<MaybeValid<T::Owned>, Self::Error>
         where T: LoadRef,
               Self::Zone: AsZone<T::Zone>,

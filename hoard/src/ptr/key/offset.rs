@@ -18,11 +18,13 @@ pub struct Offset(u64);
 
 impl Offset {
     #[inline]
+    /// Creates a new `Offset` with the given byte position.
     pub const fn new(n: u64) -> Self {
         Self(n)
     }
 
     #[inline]
+    /// Returns the byte offset value.
     pub const fn get(self) -> u64 {
         self.0
     }
@@ -92,6 +94,7 @@ pub struct OffsetSaver<'m, M: ?Sized> {
 impl<'m, M: ?Sized> OffsetSaver<'m, M>
 where M: Map<Key = Offset> + AsRef<[u8]>
 {
+    /// Creates a new saver that will resolve clean pointers via the given map.
     pub fn new(map: &'m M) -> Self {
         Self {
             map,
@@ -99,6 +102,7 @@ where M: Map<Key = Offset> + AsRef<[u8]>
         }
     }
 
+    /// Saves a value, returning its root offset and the complete serialized byte buffer.
     pub fn try_save<T: ?Sized>(mut self, value: &T) -> Result<(Offset, Vec<u8>), Box<dyn std::error::Error>>
         where T: SaveRef<Offset>,
               Key<'m, M>: From<T::PtrClean>,

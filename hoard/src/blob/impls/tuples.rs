@@ -5,6 +5,7 @@ use thiserror::Error;
 
 use super::*;
 
+/// Errors that can occur when decoding a tuple from bytes, parameterized by each element's error type.
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum DecodeTupleBytesError<
     T0: Error,

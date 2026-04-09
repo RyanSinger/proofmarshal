@@ -18,10 +18,14 @@ pub use crate::validate::MaybeValid;
 
 /// A sized type with a fixed-size binary serialization.
 pub trait Blob : 'static + Sized {
+    /// The fixed size (in bytes) of the serialized form.
     const SIZE: usize;
+    /// The error type returned when decoding fails.
     type DecodeBytesError : 'static + std::error::Error + Send;
 
+    /// Encodes this value into the provided uninitialized byte buffer.
     fn encode_bytes<'a>(&self, dst: BytesUninit<'a, Self>) -> Bytes<'a, Self>;
+    /// Decodes a value from a byte buffer, returning `MaybeValid` to indicate the result has not been validated.
     fn decode_bytes(blob: Bytes<'_, Self>) -> Result<MaybeValid<Self>, Self::DecodeBytesError>;
 
     /// Convenience wrapper around `encode_bytes`.
@@ -37,11 +41,15 @@ pub trait Blob : 'static + Sized {
 ///
 /// This trait has a blanket implementation for all `T: Blob`.
 pub unsafe trait BlobDyn : 'static + Pointee + IntoOwned {
+    /// The error type returned when decoding fails.
     type DecodeBytesError : 'static + std::error::Error + Send;
 
+    /// Computes the serialized size from the given metadata, or returns an error if the metadata is invalid.
     fn try_size(metadata: Self::Metadata) -> Result<usize, Self::LayoutError>;
 
+    /// Encodes this value into the provided uninitialized byte buffer.
     fn encode_bytes<'a>(&self, dst: BytesUninit<'a, Self>) -> Bytes<'a, Self>;
+    /// Decodes an owned value from a byte buffer.
     fn decode_bytes(blob: Bytes<'_, Self>) -> Result<MaybeValid<Self::Owned>, Self::DecodeBytesError>;
 
     /// Convenience wrapper around `encode_bytes`.

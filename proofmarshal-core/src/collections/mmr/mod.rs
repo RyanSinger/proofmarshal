@@ -32,6 +32,10 @@ use crate::collections::perfecttree::PerfectTree;
 pub mod peaktree;
 use self::peaktree::{PeakTree, PeakTreeDyn, DecodePeakTreeBytesError, DecodePeakTreeDynBytesError, PeakTreeSavePoll};
 
+/// A Merkle Mountain Range: an append only authenticated collection similar to `Vec`.
+///
+/// The MMR is composed of one or more "peaks", each of which is a perfect binary Merkle tree.
+/// Items can be pushed onto the end, which may trigger peak merging.
 #[derive(Debug)]
 pub struct MMR<T, P: Ptr, D: Digest = Sha256Digest> {
     peaks: Option<PeakTree<T, P, D>>,
@@ -53,12 +57,14 @@ impl<T, P: Ptr, D: Digest> Default for MMR<T, P, D>
 }
 
 impl<T, P: Ptr, D: Digest> MMR<T, P, D> {
+    /// Creates an empty MMR with no items.
     pub fn new() -> Self {
         Self {
             peaks: None,
         }
     }
 
+    /// Returns the total number of items in the MMR.
     pub fn len(&self) -> Length {
         self.peaks.as_ref()
             .map(|peaks| {
@@ -66,10 +72,12 @@ impl<T, P: Ptr, D: Digest> MMR<T, P, D> {
             }).unwrap_or(Length(0))
     }
 
+    /// Returns a reference to the peak tree, or `None` if the MMR is empty.
     pub fn peaks(&self) -> Option<&PeakTree<T, P, D>> {
         self.peaks.as_ref()
     }
 
+    /// Returns a mutable reference to the peak tree, or `None` if the MMR is empty.
     pub fn peaks_mut(&mut self) -> Option<&mut PeakTree<T, P, D>> {
         self.peaks.as_mut()
     }
@@ -79,6 +87,7 @@ impl<T, P: Ptr, D: Digest> MMR<T, P, D>
 where T: Load,
       P::Zone: AsZone<T::Zone>
 {
+    /// Tries to push a value onto the end of the MMR. Returns `Err(value)` if the MMR is at maximum capacity.
     pub fn try_push(&mut self, value: T) -> Result<(), T>
         where P: GetMut + Default
     {
@@ -93,6 +102,7 @@ where T: Load,
         }
     }
 
+    /// Tries to push a pre-constructed leaf onto the end of the MMR.
     pub fn try_push_leaf(&mut self, leaf: Leaf<T, P, D>) -> Result<(), Leaf<T, P, D>>
         where P: GetMut + Default
     {
@@ -109,6 +119,7 @@ where T: Load,
         }
     }
 
+    /// Returns a reference to the item at the given index, or `None` if out of bounds.
     pub fn get(&self, idx: usize) -> Option<Ref<T>>
         where P: Get,
     {
@@ -120,12 +131,14 @@ where T: Load,
         })
     }
 
+    /// Consumes the MMR and returns the owned item at the given index.
     pub fn into_get(self, idx: usize) -> Option<T>
         where P: Get,
     {
         self.into_get_leaf(idx).map(|leaf| leaf.take())
     }
 
+    /// Returns a reference to the leaf at the given index, or `None` if out of bounds.
     pub fn get_leaf(&self, idx: usize) -> Option<Ref<Leaf<T, P, D>>>
         where P: Get
     {
@@ -147,6 +160,7 @@ where T: Load,
         }
     }
 
+    /// Consumes the MMR and returns the owned leaf at the given index.
     pub fn into_get_leaf(self, idx: usize) -> Option<Leaf<T, P, D>>
         where P: Get
     {

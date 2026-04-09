@@ -9,6 +9,7 @@ impl<Q, T: Save<Q>> Save<Q> for Option<T> {
     }
 }
 
+/// In progress save operation for an `Option`.
 #[derive(Debug)]
 pub struct OptionSavePoll<T>(Option<T>);
 
