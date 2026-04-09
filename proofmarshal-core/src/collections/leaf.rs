@@ -355,4 +355,62 @@ mod tests {
 
         assert_eq!(n_hash_commit.digest(), leaf_hash_commit.digest())
     }
+
+    #[test]
+    fn leaf_get_returns_correct_value() {
+        let leaf = Leaf::<u32, Heap>::new(999u32);
+        let val = leaf.get();
+        assert_eq!(*val, 999u32);
+    }
+
+    #[test]
+    fn leaf_take_returns_owned_value() {
+        let leaf = Leaf::<u16, Heap>::new(1234u16);
+        let taken = leaf.take();
+        assert_eq!(taken, 1234u16);
+    }
+
+    #[test]
+    fn leaf_commit_deterministic() {
+        let leaf_a = Leaf::<u32, Heap>::new(42u32);
+        let leaf_b = Leaf::<u32, Heap>::new(42u32);
+        let commit_a = HashCommit::<Leaf<u32>>::new(&leaf_a);
+        let commit_b = HashCommit::<Leaf<u32>>::new(&leaf_b);
+        assert_eq!(commit_a.digest(), commit_b.digest());
+    }
+
+    #[test]
+    fn leaf_commit_differs_for_different_values() {
+        let leaf_a = Leaf::<u32, Heap>::new(1u32);
+        let leaf_b = Leaf::<u32, Heap>::new(2u32);
+        let commit_a = HashCommit::<Leaf<u32>>::new(&leaf_a);
+        let commit_b = HashCommit::<Leaf<u32>>::new(&leaf_b);
+        assert_ne!(commit_a.digest(), commit_b.digest());
+    }
+
+    #[test]
+    fn leaf_get_mut_and_re_commit() {
+        let mut leaf = Leaf::<u8, Heap>::new(10u8);
+        let commit_before = leaf.value_commit();
+
+        *leaf.get_mut() = 20;
+        let commit_after = leaf.value_commit();
+
+        assert_ne!(commit_before.digest(), commit_after.digest());
+        assert_eq!(*leaf.get(), 20u8);
+    }
+
+    #[test]
+    fn leaf_save_roundtrip() {
+        let leaf = Leaf::<u32, Heap>::new(0xCAFEu32);
+        let saver = OffsetSaver::new(&[][..]);
+        let (offset, buf) = saver.try_save(&leaf).unwrap();
+
+        // Verify we can load it back via Key
+        let map: &[u8] = &buf;
+        let key = Key::<[u8]>::from_blob(offset, &map);
+        let bag: Bag<Leaf<u32, Key<[u8]>>, _> = unsafe { Bag::from_raw_parts(key, ()) };
+        let loaded_leaf = bag.get();
+        assert_eq!(*loaded_leaf.get(), 0xCAFEu32);
+    }
 }

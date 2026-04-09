@@ -1402,4 +1402,117 @@ mod tests {
         assert_eq!(tree0.get(usize::MAX), None);
     }
 
+    #[test]
+    fn perfecttree_single_leaf_height_zero() {
+        let tree = PerfectTree::<u32, Heap>::new_leaf(42u32);
+        assert_eq!(tree.height(), Height::ZERO);
+        assert_eq!(usize::from(tree.len()), 1);
+    }
+
+    #[test]
+    fn perfecttree_join_two_leaves_height_one() {
+        let left = PerfectTree::<u32, Heap>::new_leaf(10u32);
+        let right = PerfectTree::<u32, Heap>::new_leaf(20u32);
+        let tree = PerfectTree::try_join(left, right).unwrap();
+        assert_eq!(tree.height(), Height::try_from(1u8).unwrap());
+        assert_eq!(usize::from(tree.len()), 2);
+    }
+
+    #[test]
+    fn perfecttree_four_items_height_two() {
+        let a = PerfectTree::<u8, Heap>::new_leaf(1);
+        let b = PerfectTree::<u8, Heap>::new_leaf(2);
+        let c = PerfectTree::<u8, Heap>::new_leaf(3);
+        let d = PerfectTree::<u8, Heap>::new_leaf(4);
+        let left = PerfectTree::try_join(a, b).unwrap();
+        let right = PerfectTree::try_join(c, d).unwrap();
+        let tree = PerfectTree::try_join(left, right).unwrap();
+        assert_eq!(tree.height(), Height::try_from(2u8).unwrap());
+        assert_eq!(usize::from(tree.len()), 4);
+    }
+
+    #[test]
+    fn perfecttree_get_all_four_items() {
+        let a = PerfectTree::<u8, Heap>::new_leaf(10);
+        let b = PerfectTree::<u8, Heap>::new_leaf(20);
+        let c = PerfectTree::<u8, Heap>::new_leaf(30);
+        let d = PerfectTree::<u8, Heap>::new_leaf(40);
+        let left = PerfectTree::try_join(a, b).unwrap();
+        let right = PerfectTree::try_join(c, d).unwrap();
+        let tree = PerfectTree::try_join(left, right).unwrap();
+
+        assert_eq!(tree.get(0).unwrap(), &10);
+        assert_eq!(tree.get(1).unwrap(), &20);
+        assert_eq!(tree.get(2).unwrap(), &30);
+        assert_eq!(tree.get(3).unwrap(), &40);
+        assert_eq!(tree.get(4), None);
+    }
+
+    #[test]
+    fn perfecttree_into_get_single_leaf() {
+        let tree = PerfectTree::<u32, Heap>::new_leaf(77u32);
+        let val = tree.into_get(0).unwrap();
+        assert_eq!(val, 77u32);
+    }
+
+    #[test]
+    fn perfecttree_into_get_oob_returns_none() {
+        let tree = PerfectTree::<u32, Heap>::new_leaf(1u32);
+        assert!(tree.into_get(1).is_none());
+    }
+
+    #[test]
+    fn perfecttree_join_mismatched_heights_panics() {
+        let leaf = PerfectTree::<u8, Heap>::new_leaf(1);
+        let a = PerfectTree::<u8, Heap>::new_leaf(2);
+        let b = PerfectTree::<u8, Heap>::new_leaf(3);
+        let pair = PerfectTree::try_join(a, b).unwrap();
+
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            PerfectTree::try_join(leaf, pair)
+        }));
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn perfecttree_save_and_load_roundtrip() {
+        let a = PerfectTree::<u8, Heap>::new_leaf(100);
+        let b = PerfectTree::<u8, Heap>::new_leaf(200);
+        let tree = PerfectTree::try_join(a, b).unwrap();
+
+        let saver = OffsetSaver::new(&[][..]);
+        let (offset, buf) = saver.try_save(&tree).unwrap();
+
+        let map: &[u8] = &buf;
+        let key = Key::<[u8]>::from_blob(offset, &map);
+        let bag: Bag<PerfectTree<u8, Key<[u8]>>, _> = unsafe { Bag::from_raw_parts(key, ()) };
+        let loaded = bag.get();
+        assert_eq!(loaded.get(0).unwrap(), &100);
+        assert_eq!(loaded.get(1).unwrap(), &200);
+    }
+
+    #[test]
+    fn perfecttree_into_kind_leaf() {
+        let tree = PerfectTree::<u8, Heap>::new_leaf(5);
+        match tree.into_kind() {
+            Kind::Leaf(leaf) => assert_eq!(*leaf.get(), 5),
+            Kind::Tip(_) => panic!("expected leaf, got tip"),
+        }
+    }
+
+    #[test]
+    fn perfecttree_into_kind_tip() {
+        let a = PerfectTree::<u8, Heap>::new_leaf(1);
+        let b = PerfectTree::<u8, Heap>::new_leaf(2);
+        let tree = PerfectTree::try_join(a, b).unwrap();
+        match tree.into_kind() {
+            Kind::Leaf(_) => panic!("expected tip, got leaf"),
+            Kind::Tip(tip) => {
+                let pair = tip.into_get_pair();
+                let (left, right) = pair.into_split();
+                assert_eq!(left.into_get(0).unwrap(), 1);
+                assert_eq!(right.into_get(0).unwrap(), 2);
+            }
+        }
+    }
 }

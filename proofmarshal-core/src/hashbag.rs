@@ -211,4 +211,69 @@ mod test {
         assert_eq!(bag.target_hash_commit(),
                    HashCommit::new(&42u8));
     }
+
+    #[test]
+    fn hashbag_digest_matches_manual_computation() {
+        let value = 123u32;
+        let hashbag = HashBag::<u32, Heap>::new(value);
+        let manual_commit = HashCommit::<u32>::new(&value);
+        assert_eq!(hashbag.target_hash_commit().digest(), manual_commit.digest());
+    }
+
+    #[test]
+    fn hashbag_digest_deterministic() {
+        let a = HashBag::<u32, Heap>::new(42u32);
+        let b = HashBag::<u32, Heap>::new(42u32);
+        assert_eq!(a.target_hash_commit().digest(), b.target_hash_commit().digest());
+    }
+
+    #[test]
+    fn hashbag_different_values_different_digests() {
+        let a = HashBag::<u32, Heap>::new(1u32);
+        let b = HashBag::<u32, Heap>::new(2u32);
+        assert_ne!(a.target_hash_commit().digest(), b.target_hash_commit().digest());
+    }
+
+    #[test]
+    fn hashbag_get_mut_invalidates_cache() {
+        let mut bag = HashBag::<u8, Heap>::new(10u8);
+        // Force the digest to be computed and cached
+        let _ = bag.target_hash_commit();
+        assert!(bag.try_target_hash_commit().is_some());
+
+        // Mutating should invalidate the cache
+        *bag.get_mut() = 20;
+        assert!(bag.try_target_hash_commit().is_none());
+
+        // Recomputing should give a new digest
+        let new_commit = bag.target_hash_commit();
+        assert_eq!(new_commit, HashCommit::new(&20u8));
+    }
+
+    #[test]
+    fn hashbag_lazy_digest_computation() {
+        let bag = HashBag::<u32, Heap>::new(42u32);
+        // Before calling target_hash_commit, the cache should be empty
+        assert!(bag.try_target_hash_commit().is_none());
+
+        // After first call, it should be cached
+        let _ = bag.target_hash_commit();
+        assert!(bag.try_target_hash_commit().is_some());
+    }
+
+    #[test]
+    fn hashbag_deref_to_bag() {
+        let hashbag = HashBag::<u32, Heap>::new(99u32);
+        // Deref to Bag should work and allow try_get_dirty
+        let value = hashbag.try_get_dirty().ok().unwrap();
+        assert_eq!(*value, 99u32);
+    }
+
+    #[test]
+    fn hashbag_into_bag() {
+        let hashbag = HashBag::<u32, Heap>::new(55u32);
+        let bag: Bag<u32, Heap> = hashbag.into();
+        let value = bag.try_get_dirty().ok().unwrap();
+        assert_eq!(*value, 55u32);
+    }
 }

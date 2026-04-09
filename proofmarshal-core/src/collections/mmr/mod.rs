@@ -546,4 +546,90 @@ mod tests {
             assert_eq!(bag.get().get(i as usize).unwrap(), &i);
         }
     }
+
+    #[test]
+    fn mmr_new_is_empty() {
+        let mmr = MMR::<u32, Heap>::new();
+        assert_eq!(mmr.len(), Length(0));
+        assert!(mmr.peaks().is_none());
+    }
+
+    #[test]
+    fn mmr_default_is_empty() {
+        let mmr = MMR::<u32, Heap>::default();
+        assert_eq!(mmr.len(), Length(0));
+    }
+
+    #[test]
+    fn mmr_push_one_item() {
+        let mut mmr = MMR::<u32, Heap>::new();
+        mmr.try_push(42u32).unwrap();
+        assert_eq!(usize::from(mmr.len()), 1);
+        assert_eq!(mmr.get(0).unwrap(), &42u32);
+        assert_eq!(mmr.get(1), None);
+    }
+
+    #[test]
+    fn mmr_push_multiple_items() {
+        let mut mmr = MMR::<u32, Heap>::new();
+        for i in 0..10 {
+            mmr.try_push(i * 100).unwrap();
+        }
+        assert_eq!(usize::from(mmr.len()), 10);
+        for i in 0..10u32 {
+            assert_eq!(mmr.get(i as usize).unwrap(), &(i * 100));
+        }
+    }
+
+    #[test]
+    fn mmr_push_power_of_two_items() {
+        // Powers of two cause peak merging
+        let mut mmr = MMR::<u8, Heap>::new();
+        for i in 0..8u8 {
+            mmr.try_push(i).unwrap();
+        }
+        assert_eq!(usize::from(mmr.len()), 8);
+        for i in 0..8u8 {
+            assert_eq!(mmr.get(i as usize).unwrap(), &i);
+        }
+    }
+
+    #[test]
+    fn mmr_get_out_of_bounds() {
+        let mut mmr = MMR::<u32, Heap>::new();
+        mmr.try_push(1).unwrap();
+        assert!(mmr.get(1).is_none());
+        assert!(mmr.get(100).is_none());
+        assert!(mmr.get(usize::MAX).is_none());
+    }
+
+    #[test]
+    fn mmr_into_get() {
+        let mut mmr = MMR::<u32, Heap>::new();
+        mmr.try_push(55).unwrap();
+        mmr.try_push(66).unwrap();
+        mmr.try_push(77).unwrap();
+        let val = mmr.into_get(1).unwrap();
+        assert_eq!(val, 66);
+    }
+
+    #[test]
+    fn mmr_len_tracks_pushes() {
+        let mut mmr = MMR::<u8, Heap>::new();
+        for i in 0..20u8 {
+            assert_eq!(usize::from(mmr.len()), i as usize);
+            mmr.try_push(i).unwrap();
+        }
+        assert_eq!(usize::from(mmr.len()), 20);
+    }
+
+    #[test]
+    fn mmr_save_empty() {
+        let mmr = MMR::<u8, Heap>::new();
+        let saver = OffsetSaver::new(&[][..]);
+        let (offset, buf) = saver.try_save(&mmr).unwrap();
+        assert_eq!(offset, 0);
+        // All zeros for an empty MMR
+        assert!(buf.iter().all(|&b| b == 0));
+    }
 }

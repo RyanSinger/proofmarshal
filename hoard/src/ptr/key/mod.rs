@@ -290,4 +290,55 @@ mod test {
         let bag: Bag<u8, KeyMut<[u8]>> = KeyMut::alloc(42u8);
         dbg!(bag.get());
     }
+
+    #[test]
+    fn key_offset_u16_access() {
+        // Store a u16 in a byte slice and retrieve it via Key
+        let map: &[u8] = &[0x34, 0x12]; // little endian 0x1234
+        let key = Key::from_blob(Offset::new(0), &map);
+        let r = unsafe { key.try_get::<u16>(()).unwrap().trust() };
+        assert_eq!(r, &0x1234u16);
+    }
+
+    #[test]
+    fn key_offset_nonzero_start() {
+        // Access data at a non-zero offset in the map
+        let map: &[u8] = &[0xFF, 0xFF, 0x42];
+        let key = Key::from_blob(Offset::new(2), &map);
+        let r = unsafe { key.try_get::<u8>(()).unwrap().trust() };
+        assert_eq!(r, &0x42u8);
+    }
+
+    #[test]
+    fn key_offset_out_of_bounds_errors() {
+        let map: &[u8] = &[0x01, 0x02];
+        let key = Key::from_blob(Offset::new(10), &map);
+        let err = unsafe { key.try_get::<u8>(()) };
+        assert!(err.is_err());
+    }
+
+    #[test]
+    fn key_offset_u32_at_offset() {
+        let map: &[u8] = &[0x00, 0x00, 0x78, 0x56, 0x34, 0x12];
+        let key = Key::from_blob(Offset::new(2), &map);
+        let r = unsafe { key.try_get::<u32>(()).unwrap().trust() };
+        assert_eq!(r, &0x12345678u32);
+    }
+
+    #[test]
+    fn keymut_alloc_and_get() {
+        let bag: Bag<u32, KeyMut<[u8]>> = KeyMut::alloc(12345u32);
+        let value = bag.try_get_dirty().ok().unwrap();
+        assert_eq!(*value, 12345u32);
+    }
+
+    #[test]
+    fn keymut_alloc_get_mut() {
+        let mut bag: Bag<u32, KeyMut<[u8]>> = KeyMut::alloc(10u32);
+        {
+            let val = bag.try_get_dirty_mut().ok().unwrap();
+            *val = 20;
+        }
+        assert_eq!(*bag.try_get_dirty().ok().unwrap(), 20u32);
+    }
 }

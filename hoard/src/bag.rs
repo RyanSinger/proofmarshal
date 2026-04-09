@@ -295,3 +295,67 @@ where P::Zone: AsZone<T::Zone>,
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ptr::Heap;
+
+    #[test]
+    fn bag_heap_get_value() {
+        let bag: Bag<u32, Heap> = Heap::alloc(42u32);
+        let value = bag.try_get_dirty().ok().unwrap();
+        assert_eq!(*value, 42u32);
+    }
+
+    #[test]
+    fn bag_heap_get_mut_value() {
+        let mut bag: Bag<u32, Heap> = Heap::alloc(100u32);
+        {
+            let value = bag.try_get_dirty_mut().ok().unwrap();
+            *value = 200;
+        }
+        let value = bag.try_get_dirty().ok().unwrap();
+        assert_eq!(*value, 200u32);
+    }
+
+    #[test]
+    fn bag_heap_take_value() {
+        let bag: Bag<u32, Heap> = Heap::alloc(999u32);
+        let taken = bag.try_take_dirty().ok().unwrap();
+        assert_eq!(taken, 999u32);
+    }
+
+    #[test]
+    fn bag_heap_metadata_for_sized() {
+        let bag: Bag<u64, Heap> = Heap::alloc(0xDEAD_BEEFu64);
+        assert_eq!(bag.metadata(), ());
+    }
+
+    #[test]
+    fn bag_heap_zero_sized_type() {
+        let bag: Bag<(), Heap> = Heap::alloc(());
+        let value = bag.try_get_dirty().ok().unwrap();
+        assert_eq!(*value, ());
+    }
+
+    #[test]
+    fn bag_heap_different_types() {
+        let bag_u8: Bag<u8, Heap> = Heap::alloc(255u8);
+        assert_eq!(*bag_u8.try_get_dirty().ok().unwrap(), 255u8);
+
+        let bag_bool: Bag<bool, Heap> = Heap::alloc(true);
+        assert_eq!(*bag_bool.try_get_dirty().ok().unwrap(), true);
+
+        let bag_i32: Bag<i32, Heap> = Heap::alloc(-42i32);
+        assert_eq!(*bag_i32.try_get_dirty().ok().unwrap(), -42i32);
+    }
+
+    #[test]
+    fn bag_heap_raw_parts_roundtrip() {
+        let bag: Bag<u32, Heap> = Heap::alloc(77u32);
+        let (ptr, metadata) = bag.into_raw_parts();
+        let bag2 = unsafe { Bag::<u32, Heap>::from_raw_parts(ptr, metadata) };
+        assert_eq!(*bag2.try_get_dirty().ok().unwrap(), 77u32);
+    }
+}
