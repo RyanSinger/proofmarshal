@@ -150,20 +150,23 @@ impl<D: Digest> PerfectTreeProof<D> {
     pub fn verify(&self, root: &D) -> bool {
         let mut current = self.leaf_digest;
 
-        for (height_idx, (sibling, sibling_is_left)) in self.path.iter().enumerate() {
-            // Pair height = height_idx + 1 (leaves are at height 0, first pair at height 1)
-            let pair_height = (height_idx + 1) as u8;
+        // The path is ordered root-to-leaf (collected during top-down traversal),
+        // so we iterate in reverse to go leaf-to-root during verification.
+        let path_len = self.path.len();
+        for (step, (sibling, sibling_is_left)) in self.path.iter().rev().enumerate() {
+            // Pair height = step + 1 (leaves are at height 0, first pair at height 1)
+            let pair_height = (step + 1) as u8;
 
-            // Reconstruct the pair commitment blob and hash it.
-            // Pair<T::Commitment, (), D> blob = left_node(32) | right_node(32) | NonZeroHeight(1)
-            // Each node with P=() is just the 32-byte digest.
-            // 65 bytes total, which exceeds 32, so SHA-256 hashed.
             let (left, right) = if *sibling_is_left {
                 (sibling, &current)
             } else {
                 (&current, sibling)
             };
 
+            // Reconstruct the pair commitment blob and hash it.
+            // Pair<T::Commitment, (), D> blob = left_node(32) | right_node(32) | NonZeroHeight(1)
+            // Each node with P=() is just the 32-byte digest (pointer is zero-sized).
+            // 65 bytes total, which exceeds 32, so SHA-256 hashed.
             let mut hasher = D::Hasher::default();
             hasher.hash_bytes(left.as_ref());
             hasher.hash_bytes(right.as_ref());
@@ -174,7 +177,7 @@ impl<D: Digest> PerfectTreeProof<D> {
         // Now `current` is the top-level node digest.
         // The full tree root = SHA-256(node_digest | tree_height)
         // because PerfectTree blob = Node(32) + Height(1) = 33 bytes > 32.
-        let tree_height = self.path.len() as u8;
+        let tree_height = path_len as u8;
         let mut hasher = D::Hasher::default();
         hasher.hash_bytes(current.as_ref());
         hasher.hash_bytes(&[tree_height]);
