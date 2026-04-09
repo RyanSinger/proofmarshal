@@ -27,6 +27,7 @@ use crate::commit::{
 };
 
 use super::raw;
+use super::proof::ValidationError;
 
 /// Leaf node in a tree.
 #[repr(transparent)]
@@ -153,6 +154,27 @@ where T: Load,
             raw.take::<T>(T::sized_metadata())
                .trust()
         }
+    }
+}
+
+impl<T, P: Ptr, D: Digest> Leaf<T, P, D>
+where T: Commit + Load,
+      P: Get,
+      P::Zone: AsZone<T::Zone>,
+{
+    /// Validates that the cached digest (if any) matches the recomputed hash of the value.
+    ///
+    /// Returns `Ok(())` if no cached digest exists or if it matches.
+    /// Returns `Err(ValidationError)` if the cached digest does not match.
+    pub fn validate(&self) -> Result<(), ValidationError> {
+        if let Some(cached) = self.raw.digest() {
+            let value = self.get();
+            let recomputed: HashCommit<T::Commitment, D> = HashCommit::new(&*value);
+            if cached != recomputed.digest() {
+                return Err(ValidationError);
+            }
+        }
+        Ok(())
     }
 }
 

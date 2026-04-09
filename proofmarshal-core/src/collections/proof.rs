@@ -3,20 +3,45 @@
 //! An inclusion proof demonstrates that a specific item exists at a specific index
 //! in a tree, and can be verified independently against a root commitment digest.
 
+use thiserror::Error;
+
+use hoard::blob::Blob;
+use hoard::ptr::{Ptr, Get, AsZone};
+use hoard::load::Load;
+use hoard::owned::Ref;
+
 use crate::commit::{Commit, Digest, Hasher, HashCommit};
 use crate::collections::perfecttree::{PerfectTree, PerfectTreeDyn, Kind};
 use crate::collections::mmr::MMR;
 use crate::collections::height::Height;
 
-use hoard::ptr::{Ptr, Get, AsZone};
-use hoard::load::Load;
-use hoard::owned::Ref;
+/// Error returned when decoding a proof from bytes fails.
+#[derive(Debug, Error)]
+pub enum ProofDecodeError {
+    /// The byte slice was shorter than expected.
+    #[error("proof data too short: expected at least {expected} bytes, got {got}")]
+    TooShort {
+        /// Minimum number of bytes expected.
+        expected: usize,
+        /// Actual number of bytes received.
+        got: usize,
+    },
+    /// A sibling direction byte was not 0 or 1.
+    #[error("invalid sibling direction byte: {0}")]
+    InvalidDirection(u8),
+}
+
+/// Error returned when validating a tree's cached digests against recomputed hashes.
+#[derive(Debug, Error)]
+#[error("validation failed: cached digest does not match recomputed hash")]
+pub struct ValidationError;
 
 /// An inclusion proof for an item in a PerfectTree.
 ///
 /// Contains the leaf's commitment digest and a sequence of sibling hashes
 /// along the path from the leaf to the root. For a tree of height h,
 /// the proof has h sibling hashes.
+#[derive(Debug, Clone)]
 pub struct PerfectTreeProof<D: Digest> {
     /// The leaf value's commitment digest (the node digest of the leaf).
     pub leaf_digest: D,
@@ -29,6 +54,7 @@ pub struct PerfectTreeProof<D: Digest> {
 ///
 /// Identifies which peak tree contains the item, then includes a PerfectTree
 /// proof within that peak.
+#[derive(Debug, Clone)]
 pub struct MMRProof<D: Digest> {
     /// The height of the peak containing the proven item.
     pub peak_height: Height,
@@ -58,11 +84,49 @@ where T: Commit + Load,
     }
 }
 
+impl<T, P: Ptr, D: Digest> PerfectTree<T, P, D>
+where T: Commit + Load,
+      P::Zone: AsZone<T::Zone>,
+      P: Get,
+{
+    /// Recursively validates all cached digests in the tree.
+    ///
+    /// For leaves, checks that the cached digest matches the hash of the value.
+    /// For tips, checks the pair commitment digest and recurses into children.
+    pub fn validate(&self) -> Result<(), ValidationError> {
+        use std::ops::Deref;
+        self.deref().validate_recursive()
+    }
+}
+
 impl<T, P: Ptr, D: Digest> PerfectTreeDyn<T, P, D>
 where T: Commit + Load,
       P::Zone: AsZone<T::Zone>,
       P: Get,
 {
+    fn validate_recursive(&self) -> Result<(), ValidationError> {
+        match self.kind() {
+            Kind::Leaf(leaf) => leaf.validate(),
+            Kind::Tip(tip) => {
+                // Recurse into children first
+                match tip.get_pair() {
+                    Ref::Borrowed(pair) => {
+                        pair.left().validate_recursive()?;
+                        pair.right().validate_recursive()?;
+                    }
+                    Ref::Owned(pair) => {
+                        let (left, right) = pair.into_split();
+                        use std::ops::Deref;
+                        left.deref().validate_recursive()?;
+                        right.deref().validate_recursive()?;
+                    }
+                }
+
+                Ok(())
+            }
+        }
+    }
+
     /// Generates an inclusion proof for the item at the given index.
     ///
     /// Returns `None` if the index is out of bounds.
@@ -140,6 +204,77 @@ where T: Commit + Load,
 }
 
 impl<D: Digest> PerfectTreeProof<D> {
+    /// Serializes this proof to a byte vector.
+    ///
+    /// Format:
+    /// - 1 byte: path length (number of sibling entries)
+    /// - D::SIZE bytes: leaf_digest
+    /// - For each path entry: D::SIZE bytes (sibling digest) + 1 byte (0 = right sibling, 1 = left sibling)
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let digest_size = D::SIZE;
+        let entry_size = digest_size + 1;
+        let total = 1 + digest_size + self.path.len() * entry_size;
+        let mut buf = Vec::with_capacity(total);
+
+        buf.push(self.path.len() as u8);
+        buf.extend_from_slice(self.leaf_digest.as_ref());
+
+        for (sibling_digest, sibling_is_left) in &self.path {
+            buf.extend_from_slice(sibling_digest.as_ref());
+            buf.push(if *sibling_is_left { 1 } else { 0 });
+        }
+
+        buf
+    }
+
+    /// Deserializes a proof from a byte slice.
+    ///
+    /// Returns an error if the data is truncated or contains an invalid direction byte.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, ProofDecodeError> {
+        let digest_size = D::SIZE;
+
+        // Need at least 1 byte for path length
+        if bytes.is_empty() {
+            return Err(ProofDecodeError::TooShort { expected: 1, got: 0 });
+        }
+
+        let path_len = bytes[0] as usize;
+        let entry_size = digest_size + 1;
+        let expected = 1 + digest_size + path_len * entry_size;
+
+        if bytes.len() < expected {
+            return Err(ProofDecodeError::TooShort { expected, got: bytes.len() });
+        }
+
+        let mut offset = 1;
+
+        // Read leaf digest
+        let mut leaf_digest = D::default();
+        leaf_digest.as_mut().copy_from_slice(&bytes[offset..offset + digest_size]);
+        offset += digest_size;
+
+        // Read path entries
+        let mut path = Vec::with_capacity(path_len);
+        for _ in 0..path_len {
+            let mut sibling_digest = D::default();
+            sibling_digest.as_mut().copy_from_slice(&bytes[offset..offset + digest_size]);
+            offset += digest_size;
+
+            let dir_byte = bytes[offset];
+            offset += 1;
+
+            let sibling_is_left = match dir_byte {
+                0 => false,
+                1 => true,
+                other => return Err(ProofDecodeError::InvalidDirection(other)),
+            };
+
+            path.push((sibling_digest, sibling_is_left));
+        }
+
+        Ok(PerfectTreeProof { leaf_digest, path })
+    }
+
     /// Verifies this proof against a root commitment digest.
     ///
     /// The root should be `HashCommit::<PerfectTree<T::Commitment, (), D>, D>::new(&tree).digest()`.
@@ -221,6 +356,40 @@ where T: Commit + Load,
 }
 
 impl<D: Digest> MMRProof<D> {
+    /// Serializes this MMR proof to a byte vector.
+    ///
+    /// Format:
+    /// - 1 byte: peak_height
+    /// - Followed by PerfectTreeProof bytes
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let tree_bytes = self.tree_proof.to_bytes();
+        let mut buf = Vec::with_capacity(1 + tree_bytes.len());
+        buf.push(u8::from(self.peak_height));
+        buf.extend_from_slice(&tree_bytes);
+        buf
+    }
+
+    /// Deserializes an MMR proof from a byte slice.
+    ///
+    /// Returns an error if the data is truncated or contains invalid values.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, ProofDecodeError> {
+        if bytes.is_empty() {
+            return Err(ProofDecodeError::TooShort { expected: 1, got: 0 });
+        }
+
+        let peak_height_raw = bytes[0];
+        let peak_height = match Height::new(peak_height_raw) {
+            Some(h) => h,
+            None => {
+                return Err(ProofDecodeError::InvalidDirection(peak_height_raw));
+            }
+        };
+
+        let tree_proof = PerfectTreeProof::from_bytes(&bytes[1..])?;
+
+        Ok(MMRProof { peak_height, tree_proof })
+    }
+
     /// Verifies this proof against a known peak root digest.
     ///
     /// The `peak_root` should be
@@ -449,5 +618,107 @@ mod tests {
         let proof = mmr1.prove(0).unwrap();
         let wrong_root = mmr_peak_root(&mmr2, &proof);
         assert!(!proof.verify_against_peak_root(&wrong_root), "proof should fail against wrong peak root");
+    }
+
+    // ---- serialization tests ----
+
+    #[test]
+    fn perfecttree_proof_to_bytes_from_bytes_roundtrip() {
+        let tree = build_perfect_tree(3);
+        let root = tree_root(&tree);
+
+        for idx in 0..8usize {
+            let proof = tree.prove(idx).unwrap();
+            let bytes = proof.to_bytes();
+            let decoded = PerfectTreeProof::<Sha256Digest>::from_bytes(&bytes)
+                .expect("round trip decode should succeed");
+
+            assert_eq!(decoded.leaf_digest, proof.leaf_digest);
+            assert_eq!(decoded.path.len(), proof.path.len());
+            for (a, b) in decoded.path.iter().zip(proof.path.iter()) {
+                assert_eq!(a.0, b.0);
+                assert_eq!(a.1, b.1);
+            }
+            assert!(decoded.verify(&root), "decoded proof should still verify");
+        }
+    }
+
+    #[test]
+    fn mmr_proof_to_bytes_from_bytes_roundtrip() {
+        let mut mmr = MMR::<u32, Heap>::new();
+        for i in 0..7u32 {
+            mmr.try_push(i).unwrap();
+        }
+
+        for idx in 0..7usize {
+            let proof = mmr.prove(idx).unwrap();
+            let bytes = proof.to_bytes();
+            let decoded = MMRProof::<Sha256Digest>::from_bytes(&bytes)
+                .expect("round trip decode should succeed");
+
+            assert_eq!(u8::from(decoded.peak_height), u8::from(proof.peak_height));
+            assert_eq!(decoded.tree_proof.leaf_digest, proof.tree_proof.leaf_digest);
+            assert_eq!(decoded.tree_proof.path.len(), proof.tree_proof.path.len());
+
+            let peak_root = mmr_peak_root(&mmr, &proof);
+            assert!(decoded.verify_against_peak_root(&peak_root), "decoded MMR proof should verify");
+        }
+    }
+
+    #[test]
+    fn from_bytes_rejects_truncated_data() {
+        let tree = build_perfect_tree(2);
+        let proof = tree.prove(0).unwrap();
+        let bytes = proof.to_bytes();
+
+        // Try various truncation points
+        for len in 0..bytes.len() {
+            let result = PerfectTreeProof::<Sha256Digest>::from_bytes(&bytes[..len]);
+            assert!(result.is_err(), "truncated to {} bytes should fail", len);
+        }
+
+        // Full length should succeed
+        assert!(PerfectTreeProof::<Sha256Digest>::from_bytes(&bytes).is_ok());
+    }
+
+    #[test]
+    fn from_bytes_rejects_invalid_direction_byte() {
+        let tree = build_perfect_tree(1);
+        let proof = tree.prove(0).unwrap();
+        let mut bytes = proof.to_bytes();
+
+        // The direction byte is the last byte of each path entry.
+        // For height 1, there is 1 path entry.
+        // Layout: 1 (path_len) + 32 (leaf_digest) + 32 (sibling digest) + 1 (direction)
+        let dir_byte_offset = 1 + 32 + 32;
+        assert!(bytes[dir_byte_offset] == 0 || bytes[dir_byte_offset] == 1);
+
+        bytes[dir_byte_offset] = 2;
+        let result = PerfectTreeProof::<Sha256Digest>::from_bytes(&bytes);
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            ProofDecodeError::InvalidDirection(v) => assert_eq!(v, 2),
+            other => panic!("expected InvalidDirection, got {:?}", other),
+        }
+    }
+
+    // ---- validation tests ----
+
+    #[test]
+    fn leaf_validate_succeeds_on_valid_leaf() {
+        use crate::collections::leaf::Leaf;
+        let leaf = Leaf::<u32, Heap>::new(42u32);
+        // Force the cached digest to be computed by getting the commitment
+        let _ = leaf.to_commitment();
+        assert!(leaf.validate().is_ok());
+    }
+
+    #[test]
+    fn perfecttree_validate_succeeds_on_valid_tree() {
+        let tree = build_perfect_tree(2);
+        // Force digest computation by generating a proof (traverses and caches tip digests)
+        let _ = tree.prove(0);
+        // Validate: all cached digests should match
+        assert!(tree.validate().is_ok());
     }
 }

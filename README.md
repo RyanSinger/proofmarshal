@@ -1,99 +1,160 @@
 # Proofmarshal
 
-Proofmarshal is a Rust framework for building authenticated (Merkle) data structures with a serialization layer that abstracts over storage backends. It lets you define data structures once and use them transparently whether the data lives on the heap, on disk, or across the network. Every node in the tree carries a cryptographic commitment, so any subset of the data can be verified independently.
+A Rust framework for building authenticated (Merkle) data structures with a serialization layer that abstracts over storage backends. Proofmarshal lets you store data in Merkle trees and Merkle Mountain Ranges, serialize them to any backend (heap, disk, network), and produce cryptographic commitments that summarize the entire dataset in a single hash.
 
-## Use Case
+> **Pre-1.0 warning:** This library is under active development. APIs will change. Contributions and feedback are welcome.
 
-The target use case is **audit trails for sensitive applications**, anchored in a chain of single use seals (sealchain) backed by Bitcoin UTXOs. Each entry in the audit trail is committed into a Merkle structure, and the root commitment is published via a Bitcoin transaction. This makes the trail tamper evident: anyone with the root hash can verify that a particular entry exists and has not been altered, without needing access to the full dataset.
+## When Would You Use This?
 
-## Crate Structure
+### Audit Trails
 
-The project is organized as a Cargo workspace with two crates:
+Append entries to a Merkle Mountain Range (MMR) and publish the root hash. Each entry gets a deterministic position. Later, you can prove that a specific entry was part of the audit trail at a specific position, without revealing the other entries. The append only structure of the MMR means you can also prove the trail was never modified after the fact.
 
-**`hoard`** provides the low level serialization and pointer abstraction layer. It defines traits for binary serialization (`Blob`), deserialization (`Load`), and persistence (`Save`), all generic over a `Zone` that represents the storage backend. This is the foundation that makes it possible to work with data structures whose nodes may live in different storage locations.
+### Verifiable Data Exports
 
-**`proofmarshal-core`** builds on `hoard` to provide cryptographically authenticated data structures. It adds commitment traits (`Commit`, `CommitRef`) and concrete collection types including `Leaf`, `PerfectTree`, and `MMR` (Merkle Mountain Range). These collections are generic over both the pointer type and the digest algorithm.
+Export a subset of records along with Merkle inclusion proofs. The recipient verifies each record belongs to the published dataset by checking it against the root hash. They never need to download the full dataset. This is useful when a database publishes a commitment and individual users need to verify their own records.
 
-## Key Concepts
+### Certificate Transparency Style Logs
 
-### Zone Abstraction
+Build an append only log where clients can prove a certificate (or any record) was logged at a specific position. Monitors can verify the log is append only by checking that new roots are consistent extensions of previous roots. The MMR structure is well suited for this because appending never modifies existing nodes.
 
-All data structures are generic over a `Zone`, which represents where data is stored. The `Heap` zone stores data in memory (like `Box`). The `Key` zone references data by offset in a byte slice (like a memory mapped file). The `KeyMut` zone combines both, allowing copy on write semantics where clean data is read from storage and dirty data lives on the heap.
+### Anchoring in Bitcoin
 
-### MaybeValid Pattern
+Publish the MMR root hash in a Bitcoin transaction using OP_RETURN. The blockchain timestamp proves the data existed at that point in time. Combined with single use seals (as in the sealchain design), you can bind each state transition to a specific UTXO, creating a system where ownership transitions are both provable and non replayable.
 
-All deserialized data passes through `MaybeValid<T>`, a wrapper that signals the data has been decoded but not yet validated. You must explicitly call `.trust()` to extract the inner value. This makes it impossible to accidentally use unvalidated data from untrusted sources.
+### Tamper Evident Configuration
 
-### Blob Serialization
+Store system configuration in a PerfectTree. Any modification produces a new root hash. Operators can detect unauthorized changes by comparing the current root hash against a known good value. Because the tree is a binary Merkle tree, you can pinpoint exactly which configuration entry changed by walking the differing branches.
 
-The `Blob` trait provides fixed size binary serialization with no alignment requirements. Each sized type maps to a fixed length byte array. Structs are serialized by concatenating their fields. The `BlobDyn` trait extends this to dynamically sized types where the serialized length is determined by pointer metadata.
+## Architecture
+
+The project is split into two crates:
+
+**`hoard`** provides the low level serialization and pointer abstraction. Key concepts:
+- `Blob` / `BlobDyn`: Fixed size binary serialization with no alignment requirements.
+- `Load` / `Save`: Deserialization and serialization via a polling mechanism.
+- `Ptr` / `Zone`: Copy on write pointer traits and storage backend abstraction. The same data structures work whether stored on the heap, on disk, or over the network.
+- `MaybeValid<T>`: Wraps deserialized data that has not been validated yet, enforcing a validation step before use.
+- `Bag<T, P>`: Owns data behind a zone pointer (similar to `Box` but zone aware).
+
+**`proofmarshal-core`** provides the cryptographic data structures:
+- `Commit` / `HashCommit`: Traits and types for producing canonical cryptographic commitments (SHA-256 by default).
+- `Leaf<T, P, D>`: A single item wrapped in a Merkle leaf node.
+- `PerfectTree<T, P, D>`: A perfect binary Merkle tree holding exactly 2^n items.
+- `MMR<T, P, D>`: A Merkle Mountain Range for dynamic length collections (the merkelized equivalent of a `Vec`).
+- `HashBag<T, P, D>`: A `Bag` that caches its hash digest.
+
+All collection types are generic over the pointer type `P` (which determines the storage backend) and the digest type `D` (defaulting to SHA-256).
 
 ## Getting Started
 
-Proofmarshal builds on **stable Rust**. No nightly features are required.
+Builds on **stable Rust**. No nightly features required.
 
-Add the dependency to your `Cargo.toml`:
-
-```toml
-[dependencies]
-proofmarshal-core = { git = "https://github.com/proofmarshal/proofmarshal" }
+```
+cargo build
+cargo test
 ```
 
-Here is a minimal example that creates an MMR on the heap, saves it to bytes, and loads it back:
+### Building an MMR and Serializing It
+
+This example creates an MMR on the heap, appends items, retrieves them by index, and serializes the whole structure to a byte buffer.
 
 ```rust
-use hoard::bag::Bag;
 use hoard::ptr::Heap;
-use hoard::ptr::key::{Key, KeyMut};
 use hoard::ptr::key::offset::OffsetSaver;
-use hoard::ptr::Get;
-
+use hoard::ptr::key::{Key, Map};
+use hoard::bag::Bag;
 use proofmarshal_core::collections::mmr::MMR;
-use proofmarshal_core::commit::{Commit, HashCommit};
 
-// 1. Build an MMR (Merkle Mountain Range) on the heap.
-let mut mmr = MMR::<u32, Heap>::new();
-mmr.try_push(42).unwrap();
-mmr.try_push(43).unwrap();
-mmr.try_push(44).unwrap();
+// Create an MMR on the heap
+let mut mmr = MMR::<u16, Heap>::new();
 
-// Retrieve values by index.
-assert_eq!(mmr.get(0).unwrap(), &42);
-assert_eq!(mmr.get(1).unwrap(), &43);
-assert_eq!(mmr.get(2).unwrap(), &44);
+// Append items (like Vec::push, but building a Merkle tree internally)
+for i in 0..255 {
+    mmr.try_push(i).unwrap();
+}
 
-// 2. Save the MMR to a byte buffer.
+// Retrieve by index
+assert_eq!(mmr.get(0).unwrap(), &0u16);
+assert_eq!(mmr.get(254).unwrap(), &254u16);
+
+// Serialize to a byte buffer
 let saver = OffsetSaver::new(&[][..]);
 let (offset, buf) = saver.try_save(&mmr).unwrap();
 
-// 3. Load the MMR back from the byte buffer.
+// Deserialize and verify
 let map: &[u8] = &buf;
 let key = Key::<[u8]>::from_blob(offset, &map);
-let bag: Bag<MMR<u32, Key<[u8]>>, _> = unsafe { Bag::from_raw_parts(key, ()) };
-let loaded = bag.get();
+let bag: Bag<MMR<u16, Key<[u8]>>, _> = unsafe { Bag::from_raw_parts(key, ()) };
 
-// 4. Verify the data survived the round trip.
-assert_eq!(loaded.get(0).unwrap(), &42);
-assert_eq!(loaded.get(1).unwrap(), &43);
-assert_eq!(loaded.get(2).unwrap(), &44);
-
-// 5. Copy on write: load into a mutable bag and append more data.
-let keymut = KeyMut::Key(key);
-let mut bag_mut: Bag<MMR<u32, KeyMut<[u8]>>, _> =
-    unsafe { Bag::from_raw_parts(keymut, ()) };
-let mmr_mut = bag_mut.get_mut();
-mmr_mut.try_push(45).unwrap();
-
-// 6. Re save with the original map for resolving clean pointers.
-let saver2 = OffsetSaver::new(map);
-let (offset2, buf2) = saver2.try_save(mmr_mut).unwrap();
+let loaded_mmr = bag.get();
+assert_eq!(loaded_mmr.len(), 255);
+for i in 0u16..255 {
+    assert_eq!(loaded_mmr.get(i as usize).unwrap(), &i);
+}
 ```
 
-For more details, see the integration tests in `proofmarshal-core/src/lib.rs`.
+### Cryptographic Commitments
 
-## Status
+Every node in the tree produces a cryptographic commitment (a SHA-256 hash by default). Commitments compose: the root commitment summarizes the entire dataset.
 
-This project is **pre 1.0 and experimental**. The API is unstable and will change. It is not yet suitable for production use. Contributions and feedback are welcome.
+```rust
+use hoard::ptr::Heap;
+use proofmarshal_core::commit::{Commit, HashCommit};
+use proofmarshal_core::collections::leaf::Leaf;
+
+// A leaf computes a hash commitment from its value
+let leaf = Leaf::<u8, Heap>::new(42u8);
+
+// The leaf's commitment matches the value's commitment
+let value_commit = HashCommit::<u8>::new(&42u8);
+let leaf_commit = HashCommit::<Leaf<u8>>::new(&leaf);
+
+assert_eq!(value_commit.digest(), leaf_commit.digest());
+```
+
+### Inclusion Proofs
+
+You can generate a Merkle inclusion proof for any item in a PerfectTree or MMR, then verify it against the root commitment without access to the full tree.
+
+```rust
+use hoard::ptr::{Heap, Get};
+use proofmarshal_core::collections::perfecttree::PerfectTree;
+use proofmarshal_core::commit::HashCommit;
+
+// Build a tree
+let a = PerfectTree::<u32, Heap>::new_leaf(10);
+let b = PerfectTree::<u32, Heap>::new_leaf(20);
+let c = PerfectTree::<u32, Heap>::new_leaf(30);
+let d = PerfectTree::<u32, Heap>::new_leaf(40);
+let left = PerfectTree::try_join(a, b).unwrap();
+let right = PerfectTree::try_join(c, d).unwrap();
+let tree = PerfectTree::try_join(left, right).unwrap();
+
+// Compute the root digest (this is what you publish)
+let root = HashCommit::<PerfectTree<u32, (), _>, _>::new(&tree).digest();
+
+// Generate a proof for item at index 2
+let proof = tree.prove(2).unwrap();
+
+// A verifier with only the root digest and the proof can confirm
+// that the item was included, without needing the full tree
+assert!(proof.verify(&root));
+
+// Proofs serialize to compact byte sequences for transmission
+let bytes = proof.to_bytes();
+let restored = PerfectTreeProof::from_bytes(&bytes).unwrap();
+assert!(restored.verify(&root));
+```
+
+Proof types (`PerfectTreeProof<D>` and `MMRProof<D>`) contain only the O(log n) sibling hashes needed for verification.
+
+## Key Design Patterns
+
+- **MaybeValid pattern**: All deserialized data comes through `MaybeValid<T>`, enforcing a validation step before the data can be used. This prevents accidentally trusting unvalidated input.
+- **Zone abstraction**: Data structures are generic over their storage zone. The same `MMR<T, Heap>` type becomes `MMR<T, Key<[u8]>>` when stored on disk, with no changes to the tree logic.
+- **Copy on write**: Pointers track whether data is "dirty" (modified in memory) or "clean" (still at its original storage location). Serialization only writes what changed.
+- **Generic digest**: All collection types are parameterized by digest algorithm, defaulting to SHA-256.
 
 ## License
 
