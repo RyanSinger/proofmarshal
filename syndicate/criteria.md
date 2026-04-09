@@ -2,7 +2,7 @@
 
 1. **Working core path**: A user can Load/Save basic types (primitives, simple structs) through a zone and round-trip them correctly. Save implementation is functional, not skeletal.
 
-2. **Modernized foundation**: Edition 2021, updated dependencies, reduced reliance on unstable nightly features where stable alternatives now exist.
+2. **Runs on stable Rust**: No nightly features required. Replace `!` with `Infallible`, remove `unwrap_infallible`, restructure any `arbitrary_self_types` usage. The crate should build on the current stable toolchain.
 
 3. **Real error types**: All `#[error("FIXME")]` replaced with meaningful error variants that help users diagnose problems.
 
@@ -14,4 +14,4 @@
 
 7. **Remove dead code**: No commented-out modules, no blanket `#[allow(dead_code)]` suppressions. Either restore or cut abandoned directions. A usable library has a clean surface.
 
-8. **Compilation verification**: All changes compile successfully on nightly Rust. Tests pass. No regressions from dependency upgrades or trait signature changes.
+8. **Compilation verification**: All changes compile successfully on stable Rust. Tests pass. No regressions from dependency upgrades or trait signature changes.
