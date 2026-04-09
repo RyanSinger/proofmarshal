@@ -11,11 +11,10 @@ use std::ptr;
 
 use thiserror::Error;
 
-use hoard::primitive::Primitive;
 use hoard::blob::{Blob, BlobDyn, Bytes, BytesUninit};
 use hoard::load::{MaybeValid, Load, LoadRef};
 use hoard::save::{Save, SavePoll, SaveRef, SaveRefPoll, Saver};
-use hoard::ptr::{AsZone, Zone, Get, GetMut, Ptr, PtrClean, PtrBlob};
+use hoard::ptr::{AsZone, Get, GetMut, Ptr, PtrBlob};
 use hoard::pointee::Pointee;
 use hoard::owned::{IntoOwned, Take, RefOwn, Ref};
 use hoard::bag::Bag;
@@ -172,7 +171,7 @@ impl<T, P: Ptr, D: Digest> PerfectTreeDyn<T, P, D>
 where T: Load,
       P::Zone: AsZone<T::Zone>,
 {
-    pub fn get(&self, idx: usize) -> Option<Ref<T>>
+    pub fn get(&self, idx: usize) -> Option<Ref<'_, T>>
         where P: Get
     {
         self.get_leaf(idx).map(|leaf| {
@@ -183,7 +182,7 @@ where T: Load,
         })
     }
 
-    pub fn get_leaf(&self, idx: usize) -> Option<Ref<Leaf<T, P, D>>>
+    pub fn get_leaf(&self, idx: usize) -> Option<Ref<'_, Leaf<T, P, D>>>
         where P: Get
     {
         match self.kind() {
@@ -279,7 +278,7 @@ impl<T, P: Ptr, D: Digest> TipDyn<T, P, D>
 where T: Load,
       P::Zone: AsZone<T::Zone>,
 {
-    pub fn get_leaf(&self, idx: usize) -> Option<Ref<Leaf<T, P, D>>>
+    pub fn get_leaf(&self, idx: usize) -> Option<Ref<'_, Leaf<T, P, D>>>
         where P: Get
     {
         match self.get_pair() {
@@ -289,7 +288,7 @@ where T: Load,
         }
     }
 
-    pub fn get_pair(&self) -> Ref<PairDyn<T, P, D>>
+    pub fn get_pair(&self) -> Ref<'_, PairDyn<T, P, D>>
         where P: Get
     {
         unsafe {
@@ -381,7 +380,7 @@ impl<T, P: Ptr, D: Digest> PairDyn<T, P, D>
 where T: Load,
       P::Zone: AsZone<T::Zone>,
 {
-    pub fn get_leaf(&self, idx: usize) -> Option<Ref<Leaf<T, P, D>>>
+    pub fn get_leaf(&self, idx: usize) -> Option<Ref<'_, Leaf<T, P, D>>>
         where P: Get
     {
         let len = usize::from(self.len());
@@ -1366,6 +1365,7 @@ mod tests {
         bag::Bag,
         ptr::{
             Heap,
+            PtrClean,
             key::{
                 Key, Map,
                 offset::OffsetSaver,

@@ -1,23 +1,14 @@
 //! Merkle Mountain Ranges: the merkelized equivalent of a `Vec`.
 
-use std::borrow::{Borrow, BorrowMut};
-use std::cmp;
 use std::convert::TryFrom;
 use std::error;
-use std::marker::PhantomData;
-use std::mem::{self, ManuallyDrop, MaybeUninit};
-use std::ops::DerefMut;
-use std::ptr;
 
 use thiserror::Error;
 
 use hoard::blob::{Blob, BlobDyn, Bytes, BytesUninit};
-use hoard::bag::Bag;
-use hoard::primitive::Primitive;
-use hoard::owned::{IntoOwned, Take, Ref, RefOwn};
-use hoard::pointee::Pointee;
-use hoard::ptr::{Get, GetMut, Ptr, PtrBlob, Zone, AsZone};
-use hoard::load::{Load, LoadRef, MaybeValid};
+use hoard::owned::Ref;
+use hoard::ptr::{Get, GetMut, Ptr, PtrBlob, AsZone};
+use hoard::load::{Load, MaybeValid};
 use hoard::save::{Save, SavePoll, Saver};
 
 use crate::commit::{
@@ -122,7 +113,7 @@ where T: Load,
     }
 
     /// Returns a reference to the item at the given index, or `None` if out of bounds.
-    pub fn get(&self, idx: usize) -> Option<Ref<T>>
+    pub fn get(&self, idx: usize) -> Option<Ref<'_, T>>
         where P: Get,
     {
         self.get_leaf(idx).map(|leaf| {
@@ -141,7 +132,7 @@ where T: Load,
     }
 
     /// Returns a reference to the leaf at the given index, or `None` if out of bounds.
-    pub fn get_leaf(&self, idx: usize) -> Option<Ref<Leaf<T, P, D>>>
+    pub fn get_leaf(&self, idx: usize) -> Option<Ref<'_, Leaf<T, P, D>>>
         where P: Get
     {
         match &self.peaks {
@@ -377,6 +368,7 @@ mod tests {
     use super::*;
 
     use hoard::{
+        bag::Bag,
         ptr::{
             Heap,
             PtrClean,

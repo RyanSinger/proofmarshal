@@ -1,11 +1,10 @@
 //! Loading data behind zone pointers.
 
-use std::task::Poll;
 
 use crate::blob::{Blob, BlobDyn, Bytes};
 use crate::pointee::Pointee;
 use crate::owned::{Ref, IntoOwned};
-use crate::ptr::{Ptr, PtrClean, AsZone};
+use crate::ptr::PtrClean;
 
 pub use crate::validate::MaybeValid;
 

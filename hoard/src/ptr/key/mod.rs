@@ -1,6 +1,4 @@
 use std::convert::Infallible;
-use std::error;
-use std::mem::ManuallyDrop;
 
 use super::*;
 
@@ -57,7 +55,7 @@ impl<'a, M: ?Sized + Map> PtrClean for Key<'a, M> {
 impl<'a, M: ?Sized + Map> TryGet for Key<'a, M> {
     type Error = Error<M::Id, M::Error>;
 
-    unsafe fn try_get<T: ?Sized>(&self, metadata: T::Metadata) -> Result<MaybeValid<Ref<T>>, Self::Error>
+    unsafe fn try_get<T: ?Sized>(&self, metadata: T::Metadata) -> Result<MaybeValid<Ref<'_, T>>, Self::Error>
         where T: LoadRef,
               Self::Zone: AsZone<T::Zone>,
     {
@@ -88,7 +86,7 @@ impl<'a, M: ?Sized + Map> TryGet for Key<'a, M> {
 }
 
 impl<'a, M: ?Sized + Map> Get for Key<'a, M> {
-    unsafe fn get<T: ?Sized>(&self, metadata: T::Metadata) -> MaybeValid<Ref<T>>
+    unsafe fn get<T: ?Sized>(&self, metadata: T::Metadata) -> MaybeValid<Ref<'_, T>>
         where T: LoadRef,
               Self::Zone: AsZone<T::Zone>,
     {
@@ -167,7 +165,7 @@ impl<'a, M: ?Sized + Map> Ptr for KeyMut<'a, M> {
         }
     }
 
-    unsafe fn try_take_dirty_then<T: ?Sized + Pointee, F, R>(self, metadata: T::Metadata, f: F) -> Result<R, Self::Clean>
+    unsafe fn try_take_dirty_then<T: ?Sized + Pointee, F, R>(self, _metadata: T::Metadata, _f: F) -> Result<R, Self::Clean>
         where F: FnOnce(MaybeValid<RefOwn<T>>) -> R
     {
         todo!()
@@ -185,7 +183,7 @@ impl<'a, M: ?Sized + Map> Ptr for KeyMut<'a, M> {
 impl<'a, M: ?Sized + Map> TryGet for KeyMut<'a, M> {
     type Error = Error<M::Id, M::Error>;
 
-    unsafe fn try_get<T: ?Sized>(&self, metadata: T::Metadata) -> Result<MaybeValid<Ref<T>>, Self::Error>
+    unsafe fn try_get<T: ?Sized>(&self, metadata: T::Metadata) -> Result<MaybeValid<Ref<'_, T>>, Self::Error>
         where T: LoadRef,
               Self::Zone: AsZone<T::Zone>,
     {
@@ -208,7 +206,7 @@ impl<'a, M: ?Sized + Map> TryGet for KeyMut<'a, M> {
 }
 
 impl<'a, M: ?Sized + Map> Get for KeyMut<'a, M> {
-    unsafe fn get<T: ?Sized>(&self, metadata: T::Metadata) -> MaybeValid<Ref<T>>
+    unsafe fn get<T: ?Sized>(&self, metadata: T::Metadata) -> MaybeValid<Ref<'_, T>>
         where T: LoadRef,
               Self::Zone: AsZone<T::Zone>,
     {

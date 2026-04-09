@@ -155,7 +155,7 @@ impl<P: PtrClean> Ptr for P {
         Err(*self)
     }
 
-    unsafe fn try_take_dirty_then<T: ?Sized + Pointee, F, R>(self, _metadata: T::Metadata, f: F) -> Result<R, Self::Clean>
+    unsafe fn try_take_dirty_then<T: ?Sized + Pointee, F, R>(self, _metadata: T::Metadata, _f: F) -> Result<R, Self::Clean>
         where F: FnOnce(MaybeValid<RefOwn<T>>) -> R
     {
         Err(self)
@@ -202,7 +202,7 @@ pub trait TryGet : Ptr {
     /// # Safety
     ///
     /// The metadata must be correct for the type `T` behind this pointer.
-    unsafe fn try_get<T: ?Sized>(&self, metadata: T::Metadata) -> Result<MaybeValid<Ref<T>>, Self::Error>
+    unsafe fn try_get<T: ?Sized>(&self, metadata: T::Metadata) -> Result<MaybeValid<Ref<'_, T>>, Self::Error>
         where T: LoadRef,
               Self::Zone: AsZone<T::Zone>;
 
@@ -235,7 +235,7 @@ pub trait TryGet : Ptr {
 /// with a meaningful message if loading fails.
 pub trait Get : TryGet {
     #[track_caller]
-    unsafe fn get<T: ?Sized>(&self, metadata: T::Metadata) -> MaybeValid<Ref<T>>
+    unsafe fn get<T: ?Sized>(&self, metadata: T::Metadata) -> MaybeValid<Ref<'_, T>>
         where T: LoadRef,
               Self::Zone: AsZone<T::Zone>;
 

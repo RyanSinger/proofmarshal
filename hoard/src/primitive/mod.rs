@@ -75,7 +75,7 @@ impl<Q, T: Primitive> SavePoll for PrimitiveSavePoll<Q, T> {
     type DstPtr = Q;
     type DstBlob = T;
 
-    fn save_poll<S>(&mut self, saver: &mut S) -> Result<(), S::Error>
+    fn save_poll<S>(&mut self, _saver: &mut S) -> Result<(), S::Error>
         where S: Saver
     {
         Ok(())

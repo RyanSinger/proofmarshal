@@ -10,9 +10,9 @@ use thiserror::Error;
 use crate::pointee::Pointee;
 use crate::blob::*;
 use crate::load::{Load, LoadRef, MaybeValid};
-use crate::owned::{Ref, Take, IntoOwned, RefOwn};
+use crate::owned::{Ref, IntoOwned};
 use crate::ptr::{Ptr, PtrClean, PtrBlob, Get, TryGet, GetMut, TryGetMut, AsZone};
-use crate::save::{Save, SavePoll, SaveRef, SaveRefPoll, Saver};
+use crate::save::{Save, SavePoll, SaveRef, Saver};
 
 /// An owning container for data behind a zone pointer, analogous to `Box`.
 ///
@@ -164,7 +164,7 @@ pub enum DecodeBagBytesError<T: ?Sized + BlobDyn, P: PtrBlob> {
 }
 
 impl<T: ?Sized + BlobDyn, P: PtrBlob> fmt::Debug for DecodeBagBytesError<T, P> {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    fn fmt(&self, _f: &mut fmt::Formatter) -> fmt::Result {
         todo!()
     }
 }
