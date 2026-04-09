@@ -27,3 +27,15 @@ Again merged both variants. A (constrain) deleted 1,401 lines of dead code acros
 **Ratchet:** Raised: "modernized foundation" replaced with "runs on stable Rust" per user feedback. This is the highest priority gap.
 
 **Next priority:** Removing nightly features (! to Infallible, arbitrary_self_types). This is the biggest remaining blocker for both "runs on stable Rust" and "compilation verification" criteria.
+
+## Gen 3 (exploration)
+
+Two variants for nightly removal. A did mechanical replacements (! to Infallible, .into_ok() to .unwrap()) but kept arbitrary_self_types. B did everything A did plus redesigned IntoOwned trait (self: RefOwn to this: RefOwn), removing all nightly features. B was the clear winner.
+
+**What worked:** The IntoOwned redesign was surprisingly clean. Changing `self:` to `this:` in the trait definition and updating 5 impl sites was straightforward. Most call sites already used function syntax. Only one test needed updating.
+
+**What didn't work:** Both variants modified files that were deleted in gen 2 (encoder.rs, validate.rs, etc.) because the worktree baseline-sync bug means task agents work from the default branch, not syndicate/run-1. Had to filter these out during merge.
+
+**Coherence flag response:** Flag from gen 2 was about score drop from criteria change. Addressed it by achieving 5/5 on the new stable Rust criterion. Score recovered from 3.75 to 4.25.
+
+**Phase transition eligibility check:** 3 exploration gens complete. Multiple genuinely different approaches tried (bottom-up vs top-down, constrain vs decompose, rewrite vs invert). Remaining gaps: compilation verification (1/5, blocked by no Rust toolchain), working core path (4/5), doc comments (4/5). Consider transitioning if compilation can be addressed.
