@@ -95,9 +95,10 @@ impl<T, P: Ptr, D: Digest> Node<T, P, D> {
 
 #[doc(hidden)]
 #[derive(Debug, Error)]
-#[error("FIXME")]
 pub enum DecodeNodeBytesError<P: error::Error, D: error::Error> {
+    #[error("failed to decode node pointer: {0}")]
     Ptr(P),
+    #[error("failed to decode node digest: {0}")]
     Digest(D),
 }
 
@@ -131,22 +132,24 @@ where T: Load,
       P: Ptr,
 {
     type Blob = Node<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
-    fn load(blob: Self::Blob, zone: &P::Zone) -> Self {
+    fn load_maybe_valid(blob: MaybeValid<&Self::Blob>, zone: &P::Zone) -> MaybeValid<Self> {
+        let blob = blob.trust();
         let ptr = P::from_clean(P::Clean::from_blob(blob.ptr, zone));
 
         let digest = blob.digest().unwrap();
-        Self::new(Some(digest), ptr)
+        Self::new(Some(digest), ptr).into()
     }
 }
 
 #[doc(hidden)]
 #[derive(Debug, Error)]
-#[error("FIXME")]
 pub enum DecodePairBytesError<E: error::Error> {
+    #[error("failed to decode left child of pair: {0}")]
     Left(E),
+    #[error("failed to decode right child of pair: {0}")]
     Right(E),
 }
 
@@ -182,14 +185,15 @@ where T: Load,
       P: Ptr,
 {
     type Blob = Pair<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
-    fn load(blob: Self::Blob, zone: &Self::Zone) -> Self {
+    fn load_maybe_valid(blob: MaybeValid<&Self::Blob>, zone: &Self::Zone) -> MaybeValid<Self> {
+        let blob = blob.trust();
         Self {
-            left: Load::load(blob.left, zone),
-            right: Load::load(blob.right, zone),
-        }
+            left: Load::load(&blob.left, zone),
+            right: Load::load(&blob.right, zone),
+        }.into()
     }
 }
 

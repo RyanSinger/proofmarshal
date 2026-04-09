@@ -1,10 +1,12 @@
 use super::*;
 
 #[derive(Error, Debug)]
-#[error("FIXME")]
 pub enum DecodeOptionBytesError<E: std::fmt::Debug> {
+    #[error("invalid option discriminant byte (expected 0 or 1)")]
     Discriminant,
+    #[error("non-zero padding in None variant")]
     Padding,
+    #[error("failed to decode option value: {0:?}")]
     Value(E),
 }
 

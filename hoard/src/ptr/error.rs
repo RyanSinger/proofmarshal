@@ -5,7 +5,7 @@ use thiserror::Error;
 use super::*;
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
+#[error("zone error in zone {}: {:?}", .inner.id, .inner.kind)]
 pub struct Error<ZoneId: fmt::Debug, ZoneError: error::Error> {
     inner: Box<Inner<ZoneId, ZoneError>>,
 }

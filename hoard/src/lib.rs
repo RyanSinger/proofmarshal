@@ -1,17 +1,6 @@
 #![feature(never_type)]
-
 #![feature(unwrap_infallible)]
 #![feature(arbitrary_self_types)]
-#![feature(slice_ptr_len)]
-
-#![feature(rustc_attrs)]
-
-#![allow(incomplete_features)]
-#![feature(const_generics)]
-
-#![allow(unused_imports)]
-#![allow(unused_variables)]
-#![allow(dead_code)]
 
 pub mod owned;
 

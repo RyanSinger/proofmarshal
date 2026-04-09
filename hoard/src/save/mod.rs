@@ -35,7 +35,8 @@ pub trait Saver {
         where T: BlobDyn,
               F: for<'a> FnOnce(BytesUninit<'a, T>) -> Bytes<'a, T>
     {
-        todo!()
+        let _ = (metadata, f);
+        unimplemented!("Saver::save_blob_with must be implemented by concrete Saver types")
     }
 
 }

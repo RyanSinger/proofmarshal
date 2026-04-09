@@ -44,7 +44,7 @@ impl<'a, M: ?Sized + Map> Zone for &'a M {
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
-#[error("FIXME")]
+#[error("slice map access out of bounds")]
 pub struct SliceError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

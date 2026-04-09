@@ -98,9 +98,10 @@ impl<T: ?Sized + Pointee, P: Ptr, D: Digest> Deref for HashBag<T, P, D> {
 }
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
 pub enum DecodeHashBagBytesError<Digest: std::error::Error, Bag: std::error::Error> {
+    #[error("failed to decode hash bag digest: {0}")]
     Digest(Digest),
+    #[error("failed to decode hash bag contents: {0}")]
     Bag(Bag),
 }
 
@@ -140,19 +141,20 @@ impl<T: ?Sized + Pointee, P: Ptr, D: Digest> Load for HashBag<T, P, D>
 where T: LoadRef
 {
     type Blob = HashBag<T::BlobDyn, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
-    fn load(blob: Self::Blob, zone: &Self::Zone) -> Self {
+    fn load_maybe_valid(blob: MaybeValid<&Self::Blob>, zone: &Self::Zone) -> MaybeValid<Self> {
+        let blob = blob.trust();
         let digest = blob.digest.get().expect("digest missing");
-        Self::new_unchecked(Some(digest), Bag::load(blob.bag, zone))
+        Self::new_unchecked(Some(digest), Bag::load(&blob.bag, zone)).into()
     }
 }
 
 #[doc(hidden)]
 pub struct HashBagSavePoll<Q: PtrBlob, T: ?Sized + SaveRef<Q>, P: Ptr, D: Digest>
 where P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     digest: D,
     bag_poll: <Bag<T, P> as Save<Q>>::SavePoll,
@@ -160,7 +162,7 @@ where P::Zone: AsZone<T::Zone>,
 
 impl<Q: PtrBlob, T: ?Sized + SaveRef<Q>, P: Ptr, D: Digest> SavePoll for HashBagSavePoll<Q, T, P, D>
 where P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type SrcPtr = P::Clean;
     type DstPtr = Q;
@@ -183,7 +185,7 @@ where P::Zone: AsZone<T::Zone>,
 impl<Q: PtrBlob, T: ?Sized, P: Ptr, D: Digest> Save<Q> for HashBag<T, P, D>
 where T: CommitRef + SaveRef<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type DstBlob = HashBag<T::DstBlob, Q, D>;
     type SavePoll = HashBagSavePoll<Q, T, P, D>;

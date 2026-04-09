@@ -186,7 +186,7 @@ where T: Commit
 // ---- hoard impls ------
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
+#[error("failed to decode leaf node: {0}")]
 #[doc(hidden)]
 pub struct DecodeLeafBytesError<Raw: error::Error>(Raw);
 
@@ -217,15 +217,17 @@ impl<T, P: Ptr, D: Digest> Load for Leaf<T, P, D>
 where T: Load,
 {
     type Blob = Leaf<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
-    fn load(blob: Self::Blob, zone: &Self::Zone) -> Self {
-        let raw = raw::Node::load(blob.into_raw(), zone);
+    fn load_maybe_valid(blob: MaybeValid<&Self::Blob>, zone: &Self::Zone) -> MaybeValid<Self> {
+        let blob = blob.trust();
+        let raw_ref = &*blob.raw;
+        let raw = Load::load(raw_ref, zone);
 
         unsafe {
             Self::from_raw(raw)
-        }
+        }.into()
     }
 }
 
@@ -234,7 +236,7 @@ where T: Load,
 impl<Q: PtrBlob, T: Save<Q>, P: Ptr, D: Digest> Save<Q> for Leaf<T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type DstBlob = Leaf<T::DstBlob, Q, D>;
     type SavePoll = LeafSavePoll<Q, T, P, D>;
@@ -276,7 +278,7 @@ impl<Q: PtrBlob, T: Save<Q>, P: Ptr, D: Digest> LeafSavePoll<Q, T, P, D> {
 
 impl<Q: PtrBlob, T: Save<Q>, P: Ptr, D: Digest> SavePoll for LeafSavePoll<Q, T, P, D>
 where P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type SrcPtr = P::Clean;
     type DstPtr = Q;

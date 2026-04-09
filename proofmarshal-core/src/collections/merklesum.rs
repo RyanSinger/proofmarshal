@@ -39,7 +39,7 @@ impl<T: ?Sized, S: MerkleSum<T>> TryMerkleSum<T> for S {
 }
 
 #[derive(Debug, Error, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[error("FIXME")]
+#[error("merkle sum overflow: addition would exceed the maximum value")]
 #[non_exhaustive]
 pub struct OverflowError;
 

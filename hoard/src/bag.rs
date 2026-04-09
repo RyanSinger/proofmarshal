@@ -130,10 +130,12 @@ where T: fmt::Debug, P: fmt::Debug,
 }
 
 #[derive(Error)]
-#[error("FIXME")]
 pub enum DecodeBagBytesError<T: ?Sized + BlobDyn, P: PtrBlob> {
+    #[error("failed to decode bag pointer")]
     Ptr(P::DecodeBytesError),
+    #[error("failed to decode bag metadata")]
     Metadata(<T::Metadata as Blob>::DecodeBytesError),
+    #[error("invalid bag layout")]
     Layout(<T as Pointee>::LayoutError),
 }
 

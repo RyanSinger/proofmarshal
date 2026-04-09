@@ -648,10 +648,11 @@ impl_deref!(Pair => PairDyn);
 // ------- hoard impls ----------
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
 #[doc(hidden)]
 pub enum DecodePerfectTreeBytesError<Raw: error::Error, Height: error::Error> {
+    #[error("failed to decode perfect tree raw node: {0}")]
     Raw(Raw),
+    #[error("failed to decode perfect tree height: {0}")]
     Height(Height),
 }
 
@@ -682,20 +683,21 @@ impl<T, P: Ptr, D: Digest> Load for PerfectTree<T, P, D>
 where T: Load
 {
     type Blob = PerfectTree<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
-    fn load(blob: Self::Blob, zone: &Self::Zone) -> Self {
+    fn load_maybe_valid(blob: MaybeValid<&Self::Blob>, zone: &Self::Zone) -> MaybeValid<Self> {
+        let blob = blob.trust();
         let height = blob.height;
-        let raw = blob.into_raw_node();
-        let raw = Load::load(raw, zone);
-        unsafe { Self::from_raw_node(raw, height) }
+        let raw_ref = &*blob.raw;
+        let raw = Load::load(raw_ref, zone);
+        unsafe { Self::from_raw_node(raw, height) }.into()
     }
 }
 
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
+#[error("failed to decode perfect tree dyn node: {0}")]
 #[doc(hidden)]
 pub struct DecodePerfectTreeDynBytesError<Raw: error::Error>(Raw);
 
@@ -728,23 +730,24 @@ impl<T, P: Ptr, D: Digest> LoadRef for PerfectTreeDyn<T, P, D>
 where T: Load
 {
     type BlobDyn = PerfectTreeDyn<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
     fn load_owned_from_bytes(src: Bytes<'_, Self::BlobDyn>, zone: &Self::Zone)
         -> Result<MaybeValid<Self::Owned>, <Self::BlobDyn as BlobDyn>::DecodeBytesError>
     {
-        let blob = <Self::BlobDyn as BlobDyn>::decode_bytes(src)?;
-        let owned = PerfectTree::<T, P, D>::load_maybe_valid(blob, zone).trust();
+        let blob = <Self::BlobDyn as BlobDyn>::decode_bytes(src)?.trust();
+        let owned = PerfectTree::<T, P, D>::load(&blob, zone);
         Ok(MaybeValid::from(owned))
     }
 }
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
 #[doc(hidden)]
 pub enum DecodeTipBytesError<Raw: error::Error, Height: error::Error> {
+    #[error("failed to decode tip raw node: {0}")]
     Raw(Raw),
+    #[error("failed to decode tip height: {0}")]
     Height(Height),
 }
 
@@ -775,19 +778,20 @@ impl<T, P: Ptr, D: Digest> Load for Tip<T, P, D>
 where T: Load
 {
     type Blob = Tip<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
-    fn load(blob: Self::Blob, zone: &Self::Zone) -> Self {
+    fn load_maybe_valid(blob: MaybeValid<&Self::Blob>, zone: &Self::Zone) -> MaybeValid<Self> {
+        let blob = blob.trust();
         let height = blob.height;
-        let raw = blob.into_raw_node();
-        let raw = Load::load(raw, zone);
-        unsafe { Self::from_raw_node(raw, height) }
+        let raw_ref = &*blob.raw;
+        let raw = Load::load(raw_ref, zone);
+        unsafe { Self::from_raw_node(raw, height) }.into()
     }
 }
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
+#[error("failed to decode tip dyn node: {0}")]
 #[doc(hidden)]
 pub struct DecodeTipDynBytesError<Raw: error::Error>(Raw);
 
@@ -820,23 +824,24 @@ impl<T, P: Ptr, D: Digest> LoadRef for TipDyn<T, P, D>
 where T: Load
 {
     type BlobDyn = TipDyn<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
     fn load_owned_from_bytes(src: Bytes<'_, Self::BlobDyn>, zone: &Self::Zone)
         -> Result<MaybeValid<Self::Owned>, <Self::BlobDyn as BlobDyn>::DecodeBytesError>
     {
-        let blob = <Self::BlobDyn as BlobDyn>::decode_bytes(src)?;
-        let owned = Tip::<T, P, D>::load_maybe_valid(blob, zone).trust();
+        let blob = <Self::BlobDyn as BlobDyn>::decode_bytes(src)?.trust();
+        let owned = Tip::<T, P, D>::load(&blob, zone);
         Ok(MaybeValid::from(owned))
     }
 }
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
 #[doc(hidden)]
 pub enum DecodePairBytesError<Raw: error::Error, Height: error::Error> {
+    #[error("failed to decode pair raw data: {0}")]
     Raw(Raw),
+    #[error("failed to decode pair height: {0}")]
     Height(Height),
 }
 
@@ -867,19 +872,20 @@ impl<T, P: Ptr, D: Digest> Load for Pair<T, P, D>
 where T: Load
 {
     type Blob = Pair<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
-    fn load(blob: Self::Blob, zone: &Self::Zone) -> Self {
+    fn load_maybe_valid(blob: MaybeValid<&Self::Blob>, zone: &Self::Zone) -> MaybeValid<Self> {
+        let blob = blob.trust();
         let height = blob.height;
-        let raw = blob.into_raw_pair();
-        let raw = Load::load(raw, zone);
-        unsafe { Self::from_raw_pair(raw, height) }
+        let raw_ref = &*blob.raw;
+        let raw = Load::load(raw_ref, zone);
+        unsafe { Self::from_raw_pair(raw, height) }.into()
     }
 }
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
+#[error("failed to decode pair dyn data: {0}")]
 #[doc(hidden)]
 pub struct DecodePairDynBytesError<Raw: error::Error>(Raw);
 
@@ -912,15 +918,14 @@ impl<T, P: Ptr, D: Digest> LoadRef for PairDyn<T, P, D>
 where T: Load
 {
     type BlobDyn = PairDyn<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
     fn load_owned_from_bytes(src: Bytes<'_, Self::BlobDyn>, zone: &Self::Zone)
         -> Result<MaybeValid<Self::Owned>, <Self::BlobDyn as BlobDyn>::DecodeBytesError>
     {
-        let blob = <Self::BlobDyn as BlobDyn>::decode_bytes(src)?;
-
-        let owned = Pair::<T, P, D>::load_maybe_valid(blob, zone).trust();
+        let blob = <Self::BlobDyn as BlobDyn>::decode_bytes(src)?.trust();
+        let owned = Pair::<T, P, D>::load(&blob, zone);
         Ok(MaybeValid::from(owned))
     }
 }
@@ -1219,7 +1224,7 @@ impl<Q: PtrBlob, T: Save<Q>, P: Ptr, D: Digest> PairDynSavePoll<Q, T, P, D> {
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SaveRefPoll for PairDynSavePoll<Q, T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type SrcPtr = P::Clean;
     type DstPtr = Q;
@@ -1247,7 +1252,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SaveRefPoll for PerfectTreeDynSavePoll<Q, T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type SrcPtr = P::Clean;
     type DstPtr = Q;
@@ -1279,7 +1284,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SaveRefPoll for TipDynSavePoll<Q, T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type SrcPtr = P::Clean;
     type DstPtr = Q;
@@ -1323,7 +1328,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SaveRef<Q> for PerfectTreeDyn<T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type DstBlob = PerfectTreeDyn<T::DstBlob, Q, D>;
     type SaveRefPoll = PerfectTreeDynSavePoll<Q, T, P, D>;
@@ -1339,7 +1344,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SaveRef<Q> for TipDyn<T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type DstBlob = TipDyn<T::DstBlob, Q, D>;
     type SaveRefPoll = TipDynSavePoll<Q, T, P, D>;
@@ -1359,7 +1364,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SaveRef<Q> for PairDyn<T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type DstBlob = PairDyn<T::DstBlob, Q, D>;
     type SaveRefPoll = PairDynSavePoll<Q, T, P, D>;
@@ -1375,7 +1380,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SavePoll for PerfectTreeSavePoll<Q, T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type SrcPtr = P::Clean;
     type DstPtr = Q;
@@ -1400,7 +1405,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> Save<Q> for PerfectTree<T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type DstBlob = PerfectTree<T::DstBlob, Q, D>;
     type SavePoll = PerfectTreeSavePoll<Q, T, P, D>;

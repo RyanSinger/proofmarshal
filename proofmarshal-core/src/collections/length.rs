@@ -654,7 +654,7 @@ impl fmt::Debug for InnerLengthDyn {
 // ------- Primitive impls -------
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
+#[error("invalid inner length: value out of range or zero")]
 pub struct InnerLengthError;
 
 impl Primitive for InnerLength {
@@ -677,7 +677,7 @@ impl Primitive for InnerLength {
 }
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
+#[error("expected non-zero length, got {0}")]
 pub struct NonZeroLengthError<T: fmt::Debug>(pub T);
 
 impl Primitive for NonZeroLength {
@@ -701,7 +701,7 @@ impl Primitive for NonZeroLength {
 }
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
+#[error("length value out of platform range")]
 pub struct LengthError;
 
 impl Primitive for Length {

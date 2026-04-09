@@ -57,7 +57,7 @@ impl<T> Pointee for T {
 }
 
 #[derive(Debug, Error, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[error("FIXME")]
+#[error("slice layout exceeds maximum allocation size")]
 #[non_exhaustive]
 pub struct SliceLayoutError;
 

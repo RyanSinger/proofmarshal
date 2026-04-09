@@ -250,11 +250,13 @@ fn idx_to_containing_height(len: NonZeroLength, idx: usize) -> Option<(Height, u
 
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
 #[doc(hidden)]
 pub enum DecodeMMRBytesError<Peaks: error::Error, Len: error::Error> {
+    #[error("failed to decode MMR peak tree: {0}")]
     Peaks(Peaks),
+    #[error("failed to decode MMR length: {0}")]
     Len(Len),
+    #[error("non-zero padding found in empty MMR")]
     NonZeroPadding,
 }
 
@@ -301,13 +303,14 @@ impl<T, P: Ptr, D: Digest> Load for MMR<T, P, D>
 where T: Load
 {
     type Blob = MMR<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
-    fn load(blob: Self::Blob, zone: &Self::Zone) -> Self {
+    fn load_maybe_valid(blob: MaybeValid<&Self::Blob>, zone: &Self::Zone) -> MaybeValid<Self> {
+        let blob = blob.trust();
         Self {
-            peaks: Load::load(blob.peaks, zone),
-        }
+            peaks: blob.peaks.as_ref().map(|p| Load::load(p, zone)),
+        }.into()
     }
 }
 
@@ -319,7 +322,7 @@ pub struct MMRSavePoll<Q: PtrBlob, T: Save<Q>, P: Ptr, D: Digest> {
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SavePoll for MMRSavePoll<Q, T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type SrcPtr = P::Clean;
     type DstPtr = Q;
@@ -344,7 +347,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> Save<Q> for MMR<T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type DstBlob = MMR<T::DstBlob, Q, D>;
     type SavePoll = MMRSavePoll<Q, T, P, D>;

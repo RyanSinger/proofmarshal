@@ -4,7 +4,7 @@ use std::any::type_name;
 use std::fmt;
 
 #[derive(Error, Debug)]
-#[error("FIXME")]
+#[error("failed to decode array element at index {idx}: {err:?}")]
 pub struct DecodeArrayBytesError<E: fmt::Debug, const N: usize> {
     idx: usize,
     err: E,
@@ -12,7 +12,7 @@ pub struct DecodeArrayBytesError<E: fmt::Debug, const N: usize> {
 
 /*
 #[derive(Error, Debug)]
-#[error("FIXME")]
+#[error("array validation failed at index {idx}: {err:?}")]
 pub struct ValidateArrayError<E: fmt::Debug, const N: usize> {
     idx: usize,
     err: E,

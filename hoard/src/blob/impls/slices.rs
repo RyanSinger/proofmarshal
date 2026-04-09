@@ -5,7 +5,7 @@ use super::*;
 use crate::pointee::SliceLayoutError;
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
+#[error("failed to decode slice element at index {idx}: {err}")]
 pub struct DecodeSliceBytesError<E: std::error::Error> {
     idx: usize,
     err: E,

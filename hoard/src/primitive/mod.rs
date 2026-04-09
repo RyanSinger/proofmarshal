@@ -74,3 +74,56 @@ impl<Q, T: Primitive> SavePoll for PrimitiveSavePoll<Q, T> {
         self.value
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::blob::Blob;
+    use crate::validate::MaybeValid;
+
+    #[test]
+    fn primitive_save_encode_u32() {
+        let val: u32 = 42;
+        let poll = <u32 as Save<!>>::init_save(&val);
+        let blob = SavePoll::encode_blob(&poll);
+        assert_eq!(blob, 42u32);
+    }
+
+    #[test]
+    fn save_load_round_trip_u8() {
+        let original: u8 = 0xFF;
+        let poll = <u8 as Save<!>>::init_save(&original);
+        let saved_blob = SavePoll::encode_blob(&poll);
+        let loaded = <u8 as Load>::load(&saved_blob, &());
+        assert_eq!(original, loaded);
+    }
+
+    #[test]
+    fn save_load_round_trip_u64() {
+        let original: u64 = 0x0102_0304_0506_0708;
+        let poll = <u64 as Save<!>>::init_save(&original);
+        let saved_blob = SavePoll::encode_blob(&poll);
+        let loaded = <u64 as Load>::load(&saved_blob, &());
+        assert_eq!(original, loaded);
+    }
+
+    #[test]
+    fn maybe_valid_trust() {
+        let val = 42u32;
+        let mv = MaybeValid::new(val);
+        assert_eq!(mv.trust(), 42);
+    }
+
+    #[test]
+    fn maybe_valid_trust_ref() {
+        let val = 42u32;
+        let mv = MaybeValid::new(&val);
+        assert_eq!(*mv.trust_ref(), &42);
+    }
+
+    #[test]
+    fn maybe_valid_from_and_trust() {
+        let mv: MaybeValid<u32> = 99u32.into();
+        assert_eq!(mv.trust(), 99);
+    }
+}
