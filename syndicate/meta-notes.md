@@ -39,3 +39,7 @@ Two variants for nightly removal. A did mechanical replacements (! to Infallible
 **Coherence flag response:** Flag from gen 2 was about score drop from criteria change. Addressed it by achieving 5/5 on the new stable Rust criterion. Score recovered from 3.75 to 4.25.
 
 **Phase transition eligibility check:** 3 exploration gens complete. Multiple genuinely different approaches tried (bottom-up vs top-down, constrain vs decompose, rewrite vs invert). Remaining gaps: compilation verification (1/5, blocked by no Rust toolchain), working core path (4/5), doc comments (4/5). Consider transitioning if compilation can be addressed.
+
+**Compilation unblocked:** Installed stable Rust 1.94.1. Fixed 6 compilation errors (array Save bounds, Display vs Debug on ZoneId, From Infallible for error types, missing test imports). Fixed 1 test bug (commit_different_types assumed u8(1) != u16(1) but both pad identically). All 133 tests pass. Score jumps to 4.75.
+
+**Transition rationale:** Ready for convergence. Explored bottom-up (internals first), top-down (docs first), constrain (remove dead code), decompose (add tests), rewrite (mechanical replacement), and invert (redesign traits). The winning approach was layer-by-layer: each gen addressed a different layer (internals, surface, nightly removal) and variants within each gen were merged rather than picked. The only remaining 4/5 criteria are working core path (Save still needs a concrete end-to-end demo) and doc comments (good coverage but not 100%). Everything else is at 5/5.
