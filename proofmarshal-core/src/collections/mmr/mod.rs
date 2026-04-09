@@ -1,23 +1,14 @@
 //! Merkle Mountain Ranges: the merkelized equivalent of a `Vec`.
 
-use std::borrow::{Borrow, BorrowMut};
-use std::cmp;
 use std::convert::TryFrom;
 use std::error;
-use std::marker::PhantomData;
-use std::mem::{self, ManuallyDrop, MaybeUninit};
-use std::ops::DerefMut;
-use std::ptr;
 
 use thiserror::Error;
 
 use hoard::blob::{Blob, BlobDyn, Bytes, BytesUninit};
-use hoard::bag::Bag;
-use hoard::primitive::Primitive;
-use hoard::owned::{IntoOwned, Take, Ref, RefOwn};
-use hoard::pointee::Pointee;
-use hoard::ptr::{Get, GetMut, Ptr, PtrBlob, Zone, AsZone};
-use hoard::load::{Load, LoadRef, MaybeValid};
+use hoard::owned::Ref;
+use hoard::ptr::{Get, GetMut, Ptr, PtrBlob, AsZone};
+use hoard::load::{Load, MaybeValid};
 use hoard::save::{Save, SavePoll, Saver};
 
 use crate::commit::{
@@ -32,6 +23,10 @@ use crate::collections::perfecttree::PerfectTree;
 pub mod peaktree;
 use self::peaktree::{PeakTree, PeakTreeDyn, DecodePeakTreeBytesError, DecodePeakTreeDynBytesError, PeakTreeSavePoll};
 
+/// A Merkle Mountain Range: an append only authenticated collection similar to `Vec`.
+///
+/// The MMR is composed of one or more "peaks", each of which is a perfect binary Merkle tree.
+/// Items can be pushed onto the end, which may trigger peak merging.
 #[derive(Debug)]
 pub struct MMR<T, P: Ptr, D: Digest = Sha256Digest> {
     peaks: Option<PeakTree<T, P, D>>,
@@ -41,11 +36,9 @@ impl<T: Commit, P: Ptr, D: Digest> Commit for MMR<T, P, D> {
     type Commitment = MMR<T::Commitment, (), D>;
 
     fn to_commitment(&self) -> Self::Commitment {
-        /*
         MMR {
-            peaks: self.peaks.to_commitment(),
+            peaks: self.peaks.as_ref().map(|p| p.to_commitment()),
         }
-        */ todo!()
     }
 }
 
@@ -57,12 +50,14 @@ impl<T, P: Ptr, D: Digest> Default for MMR<T, P, D>
 }
 
 impl<T, P: Ptr, D: Digest> MMR<T, P, D> {
+    /// Creates an empty MMR with no items.
     pub fn new() -> Self {
         Self {
             peaks: None,
         }
     }
 
+    /// Returns the total number of items in the MMR.
     pub fn len(&self) -> Length {
         self.peaks.as_ref()
             .map(|peaks| {
@@ -70,10 +65,12 @@ impl<T, P: Ptr, D: Digest> MMR<T, P, D> {
             }).unwrap_or(Length(0))
     }
 
+    /// Returns a reference to the peak tree, or `None` if the MMR is empty.
     pub fn peaks(&self) -> Option<&PeakTree<T, P, D>> {
         self.peaks.as_ref()
     }
 
+    /// Returns a mutable reference to the peak tree, or `None` if the MMR is empty.
     pub fn peaks_mut(&mut self) -> Option<&mut PeakTree<T, P, D>> {
         self.peaks.as_mut()
     }
@@ -83,6 +80,7 @@ impl<T, P: Ptr, D: Digest> MMR<T, P, D>
 where T: Load,
       P::Zone: AsZone<T::Zone>
 {
+    /// Tries to push a value onto the end of the MMR. Returns `Err(value)` if the MMR is at maximum capacity.
     pub fn try_push(&mut self, value: T) -> Result<(), T>
         where P: GetMut + Default
     {
@@ -97,6 +95,7 @@ where T: Load,
         }
     }
 
+    /// Tries to push a pre-constructed leaf onto the end of the MMR.
     pub fn try_push_leaf(&mut self, leaf: Leaf<T, P, D>) -> Result<(), Leaf<T, P, D>>
         where P: GetMut + Default
     {
@@ -113,7 +112,8 @@ where T: Load,
         }
     }
 
-    pub fn get(&self, idx: usize) -> Option<Ref<T>>
+    /// Returns a reference to the item at the given index, or `None` if out of bounds.
+    pub fn get(&self, idx: usize) -> Option<Ref<'_, T>>
         where P: Get,
     {
         self.get_leaf(idx).map(|leaf| {
@@ -124,13 +124,15 @@ where T: Load,
         })
     }
 
+    /// Consumes the MMR and returns the owned item at the given index.
     pub fn into_get(self, idx: usize) -> Option<T>
         where P: Get,
     {
         self.into_get_leaf(idx).map(|leaf| leaf.take())
     }
 
-    pub fn get_leaf(&self, idx: usize) -> Option<Ref<Leaf<T, P, D>>>
+    /// Returns a reference to the leaf at the given index, or `None` if out of bounds.
+    pub fn get_leaf(&self, idx: usize) -> Option<Ref<'_, Leaf<T, P, D>>>
         where P: Get
     {
         match &self.peaks {
@@ -151,6 +153,7 @@ where T: Load,
         }
     }
 
+    /// Consumes the MMR and returns the owned leaf at the given index.
     pub fn into_get_leaf(self, idx: usize) -> Option<Leaf<T, P, D>>
         where P: Get
     {
@@ -173,7 +176,7 @@ where T: Load,
 /// Returns `None` if the index is out of bounds.
 ///
 /// This is a separate function so it can be easily tested at the extremes.
-fn idx_to_containing_height(len: NonZeroLength, idx: usize) -> Option<(Height, usize)> {
+pub(crate) fn idx_to_containing_height(len: NonZeroLength, idx: usize) -> Option<(Height, usize)> {
     let len = usize::from(len);
     if idx < len {
         // How does this work?
@@ -250,11 +253,13 @@ fn idx_to_containing_height(len: NonZeroLength, idx: usize) -> Option<(Height, u
 
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
 #[doc(hidden)]
 pub enum DecodeMMRBytesError<Peaks: error::Error, Len: error::Error> {
+    #[error("failed to decode MMR peak tree: {0}")]
     Peaks(Peaks),
+    #[error("failed to decode MMR length: {0}")]
     Len(Len),
+    #[error("non-zero padding found in empty MMR")]
     NonZeroPadding,
 }
 
@@ -301,13 +306,14 @@ impl<T, P: Ptr, D: Digest> Load for MMR<T, P, D>
 where T: Load
 {
     type Blob = MMR<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
-    fn load(blob: Self::Blob, zone: &Self::Zone) -> Self {
+    fn load_maybe_valid(blob: MaybeValid<&Self::Blob>, zone: &Self::Zone) -> MaybeValid<Self> {
+        let blob = blob.trust();
         Self {
-            peaks: Load::load(blob.peaks, zone),
-        }
+            peaks: blob.peaks.as_ref().map(|p| Load::load(p, zone)),
+        }.into()
     }
 }
 
@@ -319,7 +325,7 @@ pub struct MMRSavePoll<Q: PtrBlob, T: Save<Q>, P: Ptr, D: Digest> {
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SavePoll for MMRSavePoll<Q, T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type SrcPtr = P::Clean;
     type DstPtr = Q;
@@ -344,7 +350,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> Save<Q> for MMR<T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type DstBlob = MMR<T::DstBlob, Q, D>;
     type SavePoll = MMRSavePoll<Q, T, P, D>;
@@ -362,6 +368,7 @@ mod tests {
     use super::*;
 
     use hoard::{
+        bag::Bag,
         ptr::{
             Heap,
             PtrClean,
@@ -480,17 +487,17 @@ mod tests {
 
         mmr.try_push(43).unwrap();
         t(&mmr, 82, &[
-            42, 43, 42, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 43, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 250, 74, 74, 79, 147, 58, 207, 22, 6, 235, 253, 179, 116, 242, 232, 247, 23, 215, 116, 250, 221, 195, 13, 100, 238, 143, 228, 191, 182, 184, 237, 154, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0
+            42, 43, 42, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 43, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 144, 166, 31, 71, 11, 60, 188, 148, 181, 232, 180, 157, 94, 143, 94, 219, 159, 97, 255, 207, 94, 51, 109, 15, 214, 181, 46, 53, 44, 173, 99, 39, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0
         ]);
 
         mmr.try_push(44).unwrap();
         t(&mmr, 163, &[
-            42, 43, 42, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 43, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 44, 250, 74, 74, 79, 147, 58, 207, 22, 6, 235, 253, 179, 116, 242, 232, 247, 23, 215, 116, 250, 221, 195, 13, 100, 238, 143, 228, 191, 182, 184, 237, 154, 2, 0, 0, 0, 0, 0, 0, 0, 44, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 82, 0, 0, 0, 0, 0, 0, 0, 138, 125, 6, 251, 217, 239, 106, 103, 2, 109, 242, 95, 16, 143, 157, 213, 3, 198, 231, 236, 185, 164, 188, 23, 157, 97, 151, 110, 147, 47, 235, 190, 83, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0
+            42, 43, 42, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 43, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 44, 144, 166, 31, 71, 11, 60, 188, 148, 181, 232, 180, 157, 94, 143, 94, 219, 159, 97, 255, 207, 94, 51, 109, 15, 214, 181, 46, 53, 44, 173, 99, 39, 2, 0, 0, 0, 0, 0, 0, 0, 44, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 82, 0, 0, 0, 0, 0, 0, 0, 79, 244, 148, 138, 21, 130, 90, 31, 66, 195, 72, 156, 157, 182, 186, 199, 103, 97, 64, 21, 78, 226, 235, 101, 151, 149, 238, 180, 34, 196, 220, 178, 83, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0
         ]);
 
         mmr.try_push(45).unwrap();
         t(&mmr, 244, &[
-            42, 43, 42, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 43, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 44, 45, 44, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 82, 0, 0, 0, 0, 0, 0, 0, 45, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 83, 0, 0, 0, 0, 0, 0, 0, 250, 74, 74, 79, 147, 58, 207, 22, 6, 235, 253, 179, 116, 242, 232, 247, 23, 215, 116, 250, 221, 195, 13, 100, 238, 143, 228, 191, 182, 184, 237, 154, 2, 0, 0, 0, 0, 0, 0, 0, 164, 244, 200, 22, 32, 194, 203, 252, 168, 252, 91, 233, 88, 222, 38, 115, 86, 146, 146, 86, 1, 152, 121, 190, 253, 18, 48, 244, 155, 44, 213, 159, 84, 0, 0, 0, 0, 0, 0, 0, 79, 64, 109, 199, 230, 180, 200, 195, 102, 189, 161, 26, 69, 87, 71, 112, 6, 153, 86, 6, 222, 176, 115, 211, 60, 242, 180, 8, 244, 74, 221, 110, 164, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0
+            42, 43, 42, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 43, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 44, 45, 44, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 82, 0, 0, 0, 0, 0, 0, 0, 45, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 83, 0, 0, 0, 0, 0, 0, 0, 144, 166, 31, 71, 11, 60, 188, 148, 181, 232, 180, 157, 94, 143, 94, 219, 159, 97, 255, 207, 94, 51, 109, 15, 214, 181, 46, 53, 44, 173, 99, 39, 2, 0, 0, 0, 0, 0, 0, 0, 220, 1, 219, 141, 100, 174, 45, 50, 214, 233, 235, 191, 8, 118, 196, 169, 38, 254, 207, 209, 219, 86, 113, 206, 72, 228, 248, 220, 33, 57, 173, 217, 84, 0, 0, 0, 0, 0, 0, 0, 20, 75, 47, 209, 233, 253, 191, 7, 230, 222, 76, 218, 210, 119, 120, 56, 41, 47, 164, 120, 254, 115, 83, 89, 21, 183, 154, 109, 166, 192, 223, 15, 164, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0
         ]);
     }
 
@@ -546,5 +553,146 @@ mod tests {
         for i in 0 .. 511 {
             assert_eq!(bag.get().get(i as usize).unwrap(), &i);
         }
+    }
+
+    #[test]
+    fn mmr_new_is_empty() {
+        let mmr = MMR::<u32, Heap>::new();
+        assert_eq!(mmr.len(), Length(0));
+        assert!(mmr.peaks().is_none());
+    }
+
+    #[test]
+    fn mmr_default_is_empty() {
+        let mmr = MMR::<u32, Heap>::default();
+        assert_eq!(mmr.len(), Length(0));
+    }
+
+    #[test]
+    fn mmr_push_one_item() {
+        let mut mmr = MMR::<u32, Heap>::new();
+        mmr.try_push(42u32).unwrap();
+        assert_eq!(usize::from(mmr.len()), 1);
+        assert_eq!(mmr.get(0).unwrap(), &42u32);
+        assert_eq!(mmr.get(1), None);
+    }
+
+    #[test]
+    fn mmr_push_multiple_items() {
+        let mut mmr = MMR::<u32, Heap>::new();
+        for i in 0..10 {
+            mmr.try_push(i * 100).unwrap();
+        }
+        assert_eq!(usize::from(mmr.len()), 10);
+        for i in 0..10u32 {
+            assert_eq!(mmr.get(i as usize).unwrap(), &(i * 100));
+        }
+    }
+
+    #[test]
+    fn mmr_push_power_of_two_items() {
+        // Powers of two cause peak merging
+        let mut mmr = MMR::<u8, Heap>::new();
+        for i in 0..8u8 {
+            mmr.try_push(i).unwrap();
+        }
+        assert_eq!(usize::from(mmr.len()), 8);
+        for i in 0..8u8 {
+            assert_eq!(mmr.get(i as usize).unwrap(), &i);
+        }
+    }
+
+    #[test]
+    fn mmr_get_out_of_bounds() {
+        let mut mmr = MMR::<u32, Heap>::new();
+        mmr.try_push(1).unwrap();
+        assert!(mmr.get(1).is_none());
+        assert!(mmr.get(100).is_none());
+        assert!(mmr.get(usize::MAX).is_none());
+    }
+
+    #[test]
+    fn mmr_into_get() {
+        let mut mmr = MMR::<u32, Heap>::new();
+        mmr.try_push(55).unwrap();
+        mmr.try_push(66).unwrap();
+        mmr.try_push(77).unwrap();
+        let val = mmr.into_get(1).unwrap();
+        assert_eq!(val, 66);
+    }
+
+    #[test]
+    fn mmr_len_tracks_pushes() {
+        let mut mmr = MMR::<u8, Heap>::new();
+        for i in 0..20u8 {
+            assert_eq!(usize::from(mmr.len()), i as usize);
+            mmr.try_push(i).unwrap();
+        }
+        assert_eq!(usize::from(mmr.len()), 20);
+    }
+
+    #[test]
+    fn mmr_save_empty() {
+        let mmr = MMR::<u8, Heap>::new();
+        let saver = OffsetSaver::new(&[][..]);
+        let (offset, buf) = saver.try_save(&mmr).unwrap();
+        assert_eq!(offset, 0);
+        // All zeros for an empty MMR
+        assert!(buf.iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn mmr_commitment_nonempty_deterministic() {
+        use crate::commit::{Commit, HashCommit};
+
+        let mut mmr = MMR::<u8, Heap>::new();
+        mmr.try_push(10).unwrap();
+        mmr.try_push(20).unwrap();
+        mmr.try_push(30).unwrap();
+
+        let commit1 = mmr.to_commitment();
+        let commit2 = mmr.to_commitment();
+
+        let hash1 = HashCommit::<MMR<u8, ()>>::new(&commit1);
+        let hash2 = HashCommit::<MMR<u8, ()>>::new(&commit2);
+        assert_eq!(hash1.digest(), hash2.digest(),
+            "repeated commitments of the same MMR must be identical");
+    }
+
+    #[test]
+    fn mmr_commitment_same_items_same_hash() {
+        use crate::commit::{Commit, HashCommit};
+
+        let mut a = MMR::<u32, Heap>::new();
+        let mut b = MMR::<u32, Heap>::new();
+
+        for v in [1, 2, 3, 4, 5] {
+            a.try_push(v).unwrap();
+            b.try_push(v).unwrap();
+        }
+
+        let hash_a = HashCommit::<MMR<u32, ()>>::new(&a.to_commitment());
+        let hash_b = HashCommit::<MMR<u32, ()>>::new(&b.to_commitment());
+        assert_eq!(hash_a.digest(), hash_b.digest(),
+            "MMRs with the same items must produce the same commitment");
+    }
+
+    #[test]
+    fn mmr_commitment_different_items_different_hash() {
+        use crate::commit::{Commit, HashCommit};
+
+        let mut a = MMR::<u32, Heap>::new();
+        let mut b = MMR::<u32, Heap>::new();
+
+        a.try_push(1).unwrap();
+        a.try_push(2).unwrap();
+
+        b.try_push(1).unwrap();
+        b.try_push(3).unwrap();
+
+        let hash_a = HashCommit::<MMR<u32, ()>>::new(&a.to_commitment());
+        let hash_b = HashCommit::<MMR<u32, ()>>::new(&b.to_commitment());
+        assert_ne!(hash_a.digest(), hash_b.digest(),
+            "MMRs with different items must produce different commitments");
     }
 }

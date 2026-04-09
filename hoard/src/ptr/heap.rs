@@ -1,9 +1,17 @@
+use std::convert::Infallible;
 use std::ptr::NonNull;
 use std::alloc::Layout;
 use std::mem;
 
 use super::*;
 
+/// A heap allocated pointer, analogous to `Box` but implementing the `Ptr` trait.
+///
+/// `Heap` stores data on the system heap. It always has dirty (in memory) data,
+/// so `try_get_dirty` always succeeds. Its clean pointer type is `Infallible`,
+/// meaning heap pointers can never be in a "clean" (serialized) state.
+///
+/// Use `Heap::alloc(value)` to create a `Bag<T, Heap>`.
 #[derive(Debug)]
 pub struct Heap {
     raw: NonNull<()>,
@@ -36,25 +44,25 @@ impl Heap {
     }
 }
 
-impl From<!> for Heap {
+impl From<Infallible> for Heap {
     #[inline]
-    fn from(never: !) -> Self {
-        never
+    fn from(never: Infallible) -> Self {
+        match never {}
     }
 }
 
 impl Ptr for Heap {
     type Zone = ();
-    type Clean = !;
-    type Blob = !;
+    type Clean = Infallible;
+    type Blob = Infallible;
 
     #[inline]
-    fn from_clean(never: !) -> Self {
+    fn from_clean(never: Infallible) -> Self {
         match never {}
     }
 
     unsafe fn dealloc<T: ?Sized + Pointee>(&mut self, metadata: T::Metadata) {
-        let r = self.try_get_dirty_mut::<T>(metadata).into_ok().trust();
+        let r = self.try_get_dirty_mut::<T>(metadata).unwrap().trust();
         let layout = Layout::for_value(r);
         std::ptr::drop_in_place::<T>(r);
         Self::heap_dealloc(NonNull::from(r).cast(), layout)
@@ -91,7 +99,7 @@ impl Ptr for Heap {
             }
         }
 
-        let dropper = DeallocOnDrop { ptr: self.raw, layout };
+        let _dropper = DeallocOnDrop { ptr: self.raw, layout };
         let src: RefOwn<T> = RefOwn::new_unchecked(src);
 
         Ok(f(src.into()))
@@ -118,10 +126,10 @@ impl Ptr for Heap {
 }
 
 impl TryGet for Heap {
-    type Error = !;
+    type Error = Infallible;
 
     #[inline(always)]
-    unsafe fn try_get<T: ?Sized>(&self, metadata: T::Metadata) -> Result<MaybeValid<Ref<T>>, Self::Error>
+    unsafe fn try_get<T: ?Sized>(&self, metadata: T::Metadata) -> Result<MaybeValid<Ref<'_, T>>, Self::Error>
         where T: Pointee + IntoOwned
     {
         self.try_get_dirty::<T>(metadata)
@@ -147,10 +155,10 @@ impl TryGetMut for Heap {
 
 impl Get for Heap {
     #[inline(always)]
-    unsafe fn get<T: ?Sized>(&self, metadata: T::Metadata) -> MaybeValid<Ref<T>>
+    unsafe fn get<T: ?Sized>(&self, metadata: T::Metadata) -> MaybeValid<Ref<'_, T>>
         where T: Pointee + IntoOwned
     {
-        let r = self.try_get_dirty::<T>(metadata).into_ok();
+        let r = self.try_get_dirty::<T>(metadata).unwrap();
         Ref::Borrowed(r.trust()).into()
     }
 
@@ -158,7 +166,7 @@ impl Get for Heap {
         where T: Pointee + IntoOwned,
               F: FnOnce(MaybeValid<RefOwn<T>>) -> R
     {
-        self.try_take_dirty_then(metadata, f).into_ok()
+        self.try_take_dirty_then(metadata, f).unwrap()
     }
 }
 
@@ -167,7 +175,7 @@ impl GetMut for Heap {
     unsafe fn get_mut<T: ?Sized>(&mut self, metadata: T::Metadata) -> MaybeValid<&mut T>
         where T: Pointee + IntoOwned
     {
-        self.try_get_dirty_mut::<T>(metadata).into_ok()
+        self.try_get_dirty_mut::<T>(metadata).unwrap()
     }
 }
 
@@ -178,9 +186,9 @@ mod tests {
     #[test]
     fn test() {
         let bag = Heap::alloc(42u8);
-        assert_eq!(bag.try_get_dirty().into_ok(), &42u8);
+        assert_eq!(bag.try_get_dirty().unwrap(), &42u8);
 
-        let n = bag.try_take_dirty().into_ok();
+        let n = bag.try_take_dirty().unwrap();
         assert_eq!(n, 42u8);
     }
 

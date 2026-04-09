@@ -1,5 +1,5 @@
 use std::cell::Cell;
-use std::ops::{Deref, DerefMut};
+use std::ops::Deref;
 
 use thiserror::Error;
 
@@ -52,6 +52,7 @@ impl<T: ?Sized + Pointee, P: Ptr, D: Digest> HashBag<T, P, D>
 where T: LoadRef,
       P::Zone: AsZone<T::Zone>,
 {
+    /// Returns a mutable reference to the contents, invalidating the cached digest.
     pub fn get_mut<'a>(&'a mut self) -> &'a mut T
         where P: GetMut
     {
@@ -60,6 +61,7 @@ where T: LoadRef,
         r
     }
 
+    /// Tries to return a mutable reference to the contents, invalidating the cached digest on success.
     pub fn try_get_mut<'a>(&'a mut self) -> Result<&'a mut T, P::Error>
         where P: TryGetMut
     {
@@ -72,6 +74,7 @@ where T: LoadRef,
 impl<T: ?Sized + Pointee, P: Ptr, D: Digest> HashBag<T, P, D>
 where T: CommitRef,
 {
+    /// Returns the hash commit of the target value, computing it lazily if not cached.
     pub fn target_hash_commit(&self) -> HashCommit<T::CommitmentDyn, D> {
         self.try_target_hash_commit()
             .unwrap_or_else(|| self.calc_target_hash_commit())
@@ -84,6 +87,7 @@ where T: CommitRef,
         commit
     }
 
+    /// Returns the cached hash commit if available, without recomputing.
     pub fn try_target_hash_commit(&self) -> Option<HashCommit<T::CommitmentDyn, D>> {
         self.digest.get().map(HashCommit::from_digest)
     }
@@ -97,10 +101,12 @@ impl<T: ?Sized + Pointee, P: Ptr, D: Digest> Deref for HashBag<T, P, D> {
     }
 }
 
+/// Errors that can occur when decoding a `HashBag` from bytes.
 #[derive(Debug, Error)]
-#[error("FIXME")]
 pub enum DecodeHashBagBytesError<Digest: std::error::Error, Bag: std::error::Error> {
+    #[error("failed to decode hash bag digest: {0}")]
     Digest(Digest),
+    #[error("failed to decode hash bag contents: {0}")]
     Bag(Bag),
 }
 
@@ -132,7 +138,12 @@ where T: CommitRef
     type Commitment = HashBag<T::CommitmentDyn, (), D>;
 
     fn to_commitment(&self) -> Self::Commitment {
-        todo!()
+        let hash_commit = self.target_hash_commit();
+        let target: &T = self.bag.try_get_dirty().ok()
+            .expect("to_commitment requires bag data to be in memory");
+        let metadata = target.commitment_metadata();
+        let bag = unsafe { Bag::from_raw_parts((), metadata) };
+        HashBag::new_unchecked(Some(hash_commit.digest()), bag)
     }
 }
 
@@ -140,19 +151,20 @@ impl<T: ?Sized + Pointee, P: Ptr, D: Digest> Load for HashBag<T, P, D>
 where T: LoadRef
 {
     type Blob = HashBag<T::BlobDyn, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
-    fn load(blob: Self::Blob, zone: &Self::Zone) -> Self {
+    fn load_maybe_valid(blob: MaybeValid<&Self::Blob>, zone: &Self::Zone) -> MaybeValid<Self> {
+        let blob = blob.trust();
         let digest = blob.digest.get().expect("digest missing");
-        Self::new_unchecked(Some(digest), Bag::load(blob.bag, zone))
+        Self::new_unchecked(Some(digest), Bag::load(&blob.bag, zone)).into()
     }
 }
 
 #[doc(hidden)]
 pub struct HashBagSavePoll<Q: PtrBlob, T: ?Sized + SaveRef<Q>, P: Ptr, D: Digest>
 where P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     digest: D,
     bag_poll: <Bag<T, P> as Save<Q>>::SavePoll,
@@ -160,7 +172,7 @@ where P::Zone: AsZone<T::Zone>,
 
 impl<Q: PtrBlob, T: ?Sized + SaveRef<Q>, P: Ptr, D: Digest> SavePoll for HashBagSavePoll<Q, T, P, D>
 where P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type SrcPtr = P::Clean;
     type DstPtr = Q;
@@ -183,7 +195,7 @@ where P::Zone: AsZone<T::Zone>,
 impl<Q: PtrBlob, T: ?Sized, P: Ptr, D: Digest> Save<Q> for HashBag<T, P, D>
 where T: CommitRef + SaveRef<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type DstBlob = HashBag<T::DstBlob, Q, D>;
     type SavePoll = HashBagSavePoll<Q, T, P, D>;
@@ -208,5 +220,84 @@ mod test {
         let bag = HashBag::<u8, Heap>::new(42u8);
         assert_eq!(bag.target_hash_commit(),
                    HashCommit::new(&42u8));
+    }
+
+    #[test]
+    fn hashbag_digest_matches_manual_computation() {
+        let value = 123u32;
+        let hashbag = HashBag::<u32, Heap>::new(value);
+        let manual_commit = HashCommit::<u32>::new(&value);
+        assert_eq!(hashbag.target_hash_commit().digest(), manual_commit.digest());
+    }
+
+    #[test]
+    fn hashbag_digest_deterministic() {
+        let a = HashBag::<u32, Heap>::new(42u32);
+        let b = HashBag::<u32, Heap>::new(42u32);
+        assert_eq!(a.target_hash_commit().digest(), b.target_hash_commit().digest());
+    }
+
+    #[test]
+    fn hashbag_different_values_different_digests() {
+        let a = HashBag::<u32, Heap>::new(1u32);
+        let b = HashBag::<u32, Heap>::new(2u32);
+        assert_ne!(a.target_hash_commit().digest(), b.target_hash_commit().digest());
+    }
+
+    #[test]
+    fn hashbag_get_mut_invalidates_cache() {
+        let mut bag = HashBag::<u8, Heap>::new(10u8);
+        // Force the digest to be computed and cached
+        let _ = bag.target_hash_commit();
+        assert!(bag.try_target_hash_commit().is_some());
+
+        // Mutating should invalidate the cache
+        *bag.get_mut() = 20;
+        assert!(bag.try_target_hash_commit().is_none());
+
+        // Recomputing should give a new digest
+        let new_commit = bag.target_hash_commit();
+        assert_eq!(new_commit, HashCommit::new(&20u8));
+    }
+
+    #[test]
+    fn hashbag_lazy_digest_computation() {
+        let bag = HashBag::<u32, Heap>::new(42u32);
+        // Before calling target_hash_commit, the cache should be empty
+        assert!(bag.try_target_hash_commit().is_none());
+
+        // After first call, it should be cached
+        let _ = bag.target_hash_commit();
+        assert!(bag.try_target_hash_commit().is_some());
+    }
+
+    #[test]
+    fn hashbag_deref_to_bag() {
+        let hashbag = HashBag::<u32, Heap>::new(99u32);
+        // Deref to Bag should work and allow try_get_dirty
+        let value = hashbag.try_get_dirty().ok().unwrap();
+        assert_eq!(*value, 99u32);
+    }
+
+    #[test]
+    fn hashbag_into_bag() {
+        let hashbag = HashBag::<u32, Heap>::new(55u32);
+        let bag: Bag<u32, Heap> = hashbag.into();
+        let value = bag.try_get_dirty().ok().unwrap();
+        assert_eq!(*value, 55u32);
+    }
+
+    #[test]
+    fn hashbag_commitment_preserves_digest() {
+        use crate::commit::Commit;
+
+        let hashbag = HashBag::<u8, Heap>::new(42u8);
+        let original_digest = hashbag.target_hash_commit().digest();
+        let committed = hashbag.to_commitment();
+
+        // The committed form should carry the same digest.
+        let committed_digest = committed.digest.get().expect("committed form must have digest");
+        assert_eq!(original_digest, committed_digest,
+            "committed HashBag must preserve the original digest");
     }
 }

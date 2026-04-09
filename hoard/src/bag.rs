@@ -10,10 +10,17 @@ use thiserror::Error;
 use crate::pointee::Pointee;
 use crate::blob::*;
 use crate::load::{Load, LoadRef, MaybeValid};
-use crate::owned::{Ref, Take, IntoOwned, RefOwn};
+use crate::owned::{Ref, IntoOwned};
 use crate::ptr::{Ptr, PtrClean, PtrBlob, Get, TryGet, GetMut, TryGetMut, AsZone};
-use crate::save::{Save, SavePoll, SaveRef, SaveRefPoll, Saver};
+use crate::save::{Save, SavePoll, SaveRef, Saver};
 
+/// An owning container for data behind a zone pointer, analogous to `Box`.
+///
+/// `Bag<T, P>` owns data of type `T` stored via pointer type `P`. When the `Bag`
+/// is dropped, the pointer's `dealloc` method is called. The data can be accessed
+/// via `get()` / `try_get()` (for reading) or `get_mut()` / `try_get_mut()` (for writing).
+///
+/// A `Bag` is serializable as a `Blob` when both `T: BlobDyn` and `P: PtrBlob`.
 #[repr(C)]
 pub struct Bag<T: ?Sized + Pointee, P: Ptr> {
     marker: PhantomData<T>,
@@ -30,6 +37,12 @@ impl<T: ?Sized + Pointee, P: Ptr> Drop for Bag<T, P> {
 }
 
 impl<T: ?Sized + Pointee, P: Ptr> Bag<T, P> {
+    /// Constructs a `Bag` from a raw pointer and metadata.
+    ///
+    /// # Safety
+    ///
+    /// The caller must ensure `ptr` owns valid data of type `T` with the given metadata,
+    /// and that dropping the `Bag` will correctly deallocate via `ptr.dealloc()`.
     pub unsafe fn from_raw_parts(ptr: P, metadata: T::Metadata) -> Self {
         Self {
             marker: PhantomData,
@@ -38,6 +51,7 @@ impl<T: ?Sized + Pointee, P: Ptr> Bag<T, P> {
         }
     }
 
+    /// Consumes the `Bag` without running the destructor, returning the raw pointer and metadata.
     pub fn into_raw_parts(self) -> (P, T::Metadata) {
         let this = ManuallyDrop::new(self);
 
@@ -47,26 +61,31 @@ impl<T: ?Sized + Pointee, P: Ptr> Bag<T, P> {
         }
     }
 
+    /// Returns a reference to the underlying pointer.
     pub fn ptr(&self) -> &P {
         &self.ptr
     }
 
+    /// Returns the pointee metadata (e.g. `()` for sized types, `usize` for slices).
     pub fn metadata(&self) -> T::Metadata {
         self.metadata
     }
 
+    /// Tries to get a reference to the in memory (dirty) data, returning the clean pointer on failure.
     pub fn try_get_dirty(&self) -> Result<&T, P::Clean> {
         unsafe {
             self.ptr.try_get_dirty::<T>(self.metadata())
         }.map(|r| r.trust())
     }
 
+    /// Tries to get a mutable reference to the in memory (dirty) data, returning the clean pointer on failure.
     pub fn try_get_dirty_mut(&mut self) -> Result<&mut T, P::Clean> {
         unsafe {
             self.ptr.try_get_dirty_mut::<T>(self.metadata())
         }.map(|r| r.trust())
     }
 
+    /// Tries to take ownership of the in memory (dirty) data, returning the clean pointer on failure.
     pub fn try_take_dirty(self) -> Result<T::Owned, P::Clean>
         where T: IntoOwned
     {
@@ -83,6 +102,7 @@ where T: LoadRef,
       P::Zone: AsZone<T::Zone>,
 {
     #[track_caller]
+    /// Gets a reference to the contained value, loading from the zone if necessary. Panics on failure.
     pub fn get<'a>(&'a self) -> Ref<'a, T>
         where P: Get
     {
@@ -91,6 +111,7 @@ where T: LoadRef,
         }.trust()
     }
 
+    /// Tries to get a reference to the contained value, loading from the zone if necessary.
     pub fn try_get<'a>(&'a self) -> Result<Ref<'a, T>, P::Error>
         where P: TryGet
     {
@@ -100,6 +121,7 @@ where T: LoadRef,
         }
     }
 
+    /// Gets a mutable reference to the contained value, loading from the zone if necessary. Panics on failure.
     pub fn get_mut<'a>(&'a mut self) -> &'a mut T
         where P: GetMut
     {
@@ -108,6 +130,7 @@ where T: LoadRef,
         }.trust()
     }
 
+    /// Tries to get a mutable reference to the contained value, loading from the zone if necessary.
     pub fn try_get_mut<'a>(&'a mut self) -> Result<&'a mut T, P::Error>
         where P: TryGetMut
     {
@@ -129,16 +152,19 @@ where T: fmt::Debug, P: fmt::Debug,
     }
 }
 
+/// Errors that can occur when decoding a `Bag` from bytes.
 #[derive(Error)]
-#[error("FIXME")]
 pub enum DecodeBagBytesError<T: ?Sized + BlobDyn, P: PtrBlob> {
+    #[error("failed to decode bag pointer")]
     Ptr(P::DecodeBytesError),
+    #[error("failed to decode bag metadata")]
     Metadata(<T::Metadata as Blob>::DecodeBytesError),
+    #[error("invalid bag layout")]
     Layout(<T as Pointee>::LayoutError),
 }
 
 impl<T: ?Sized + BlobDyn, P: PtrBlob> fmt::Debug for DecodeBagBytesError<T, P> {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    fn fmt(&self, _f: &mut fmt::Formatter) -> fmt::Result {
         todo!()
     }
 }
@@ -207,6 +233,7 @@ where T: LoadRef,
     }
 }
 
+/// In progress save operation for a `Bag`.
 pub struct BagSavePoll<Q, T: ?Sized + SaveRef<Q>, P: Ptr> {
     metadata: T::Metadata,
     state: State<Q, T, P>,
@@ -284,5 +311,69 @@ where P::Zone: AsZone<T::Zone>,
         } else {
             panic!()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ptr::Heap;
+
+    #[test]
+    fn bag_heap_get_value() {
+        let bag: Bag<u32, Heap> = Heap::alloc(42u32);
+        let value = bag.try_get_dirty().ok().unwrap();
+        assert_eq!(*value, 42u32);
+    }
+
+    #[test]
+    fn bag_heap_get_mut_value() {
+        let mut bag: Bag<u32, Heap> = Heap::alloc(100u32);
+        {
+            let value = bag.try_get_dirty_mut().ok().unwrap();
+            *value = 200;
+        }
+        let value = bag.try_get_dirty().ok().unwrap();
+        assert_eq!(*value, 200u32);
+    }
+
+    #[test]
+    fn bag_heap_take_value() {
+        let bag: Bag<u32, Heap> = Heap::alloc(999u32);
+        let taken = bag.try_take_dirty().ok().unwrap();
+        assert_eq!(taken, 999u32);
+    }
+
+    #[test]
+    fn bag_heap_metadata_for_sized() {
+        let bag: Bag<u64, Heap> = Heap::alloc(0xDEAD_BEEFu64);
+        assert_eq!(bag.metadata(), ());
+    }
+
+    #[test]
+    fn bag_heap_zero_sized_type() {
+        let bag: Bag<(), Heap> = Heap::alloc(());
+        let value = bag.try_get_dirty().ok().unwrap();
+        assert_eq!(*value, ());
+    }
+
+    #[test]
+    fn bag_heap_different_types() {
+        let bag_u8: Bag<u8, Heap> = Heap::alloc(255u8);
+        assert_eq!(*bag_u8.try_get_dirty().ok().unwrap(), 255u8);
+
+        let bag_bool: Bag<bool, Heap> = Heap::alloc(true);
+        assert_eq!(*bag_bool.try_get_dirty().ok().unwrap(), true);
+
+        let bag_i32: Bag<i32, Heap> = Heap::alloc(-42i32);
+        assert_eq!(*bag_i32.try_get_dirty().ok().unwrap(), -42i32);
+    }
+
+    #[test]
+    fn bag_heap_raw_parts_roundtrip() {
+        let bag: Bag<u32, Heap> = Heap::alloc(77u32);
+        let (ptr, metadata) = bag.into_raw_parts();
+        let bag2 = unsafe { Bag::<u32, Heap>::from_raw_parts(ptr, metadata) };
+        assert_eq!(*bag2.try_get_dirty().ok().unwrap(), 77u32);
     }
 }

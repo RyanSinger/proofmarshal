@@ -1,6 +1,5 @@
 use std::cell::Cell;
 use std::marker::PhantomData;
-use std::mem::ManuallyDrop;
 use std::error;
 
 use thiserror::Error;
@@ -8,7 +7,7 @@ use thiserror::Error;
 use hoard::blob::{Blob, Bytes, BytesUninit};
 use hoard::load::{Load, LoadRef, MaybeValid};
 use hoard::owned::Ref;
-use hoard::ptr::{Get, GetMut, TryGet, TryGetMut, Zone, AsZone, Ptr, PtrClean};
+use hoard::ptr::{Get, GetMut, AsZone, Ptr, PtrClean};
 use hoard::pointee::Pointee;
 
 use crate::commit::{
@@ -32,6 +31,7 @@ pub struct Pair<T, P, D: Digest = Sha256Digest> {
 }
 
 impl<T, P, D: Digest> Pair<T, P, D> {
+    /// Returns mutable references to both children simultaneously.
     pub fn split_mut(&mut self) -> (&mut Node<T, P, D>, &mut Node<T, P, D>) {
         (&mut self.left,
          &mut self.right)
@@ -39,6 +39,7 @@ impl<T, P, D: Digest> Pair<T, P, D> {
 }
 
 impl<T, P, D: Digest> Node<T, P, D> {
+    /// Creates a new `Node` with an optional cached digest and a pointer.
     pub fn new(digest: Option<D>, ptr: P) -> Self {
         Self {
             marker: PhantomData,
@@ -47,22 +48,25 @@ impl<T, P, D: Digest> Node<T, P, D> {
         }
     }
 
+    /// Consumes this node, returning its digest and pointer.
     pub fn into_raw_parts(self) -> (Option<D>, P) {
         (self.digest.into_inner(),
          self.ptr)
     }
 
+    /// Returns the cached digest, if one has been computed.
     pub fn digest(&self) -> Option<D> {
         self.digest.get()
     }
 
+    /// Sets the cached digest.
     pub fn set_digest(&self, digest: D) {
         self.digest.set(Some(digest));
     }
 }
 
 impl<T, P: Ptr, D: Digest> Node<T, P, D> {
-    pub unsafe fn get<U: ?Sized>(&self, metadata: U::Metadata) -> MaybeValid<Ref<U>>
+    pub unsafe fn get<U: ?Sized>(&self, metadata: U::Metadata) -> MaybeValid<Ref<'_, U>>
         where U: LoadRef,
               P::Zone: AsZone<U::Zone>,
               P: Get
@@ -95,9 +99,10 @@ impl<T, P: Ptr, D: Digest> Node<T, P, D> {
 
 #[doc(hidden)]
 #[derive(Debug, Error)]
-#[error("FIXME")]
 pub enum DecodeNodeBytesError<P: error::Error, D: error::Error> {
+    #[error("failed to decode node pointer: {0}")]
     Ptr(P),
+    #[error("failed to decode node digest: {0}")]
     Digest(D),
 }
 
@@ -131,22 +136,24 @@ where T: Load,
       P: Ptr,
 {
     type Blob = Node<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
-    fn load(blob: Self::Blob, zone: &P::Zone) -> Self {
+    fn load_maybe_valid(blob: MaybeValid<&Self::Blob>, zone: &P::Zone) -> MaybeValid<Self> {
+        let blob = blob.trust();
         let ptr = P::from_clean(P::Clean::from_blob(blob.ptr, zone));
 
         let digest = blob.digest().unwrap();
-        Self::new(Some(digest), ptr)
+        Self::new(Some(digest), ptr).into()
     }
 }
 
 #[doc(hidden)]
 #[derive(Debug, Error)]
-#[error("FIXME")]
 pub enum DecodePairBytesError<E: error::Error> {
+    #[error("failed to decode left child of pair: {0}")]
     Left(E),
+    #[error("failed to decode right child of pair: {0}")]
     Right(E),
 }
 
@@ -182,14 +189,15 @@ where T: Load,
       P: Ptr,
 {
     type Blob = Pair<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
-    fn load(blob: Self::Blob, zone: &Self::Zone) -> Self {
+    fn load_maybe_valid(blob: MaybeValid<&Self::Blob>, zone: &Self::Zone) -> MaybeValid<Self> {
+        let blob = blob.trust();
         Self {
-            left: Load::load(blob.left, zone),
-            right: Load::load(blob.right, zone),
-        }
+            left: Load::load(&blob.left, zone),
+            right: Load::load(&blob.right, zone),
+        }.into()
     }
 }
 

@@ -1,10 +1,13 @@
 use super::*;
 
+/// Errors that can occur when decoding an `Option` from bytes.
 #[derive(Error, Debug)]
-#[error("FIXME")]
 pub enum DecodeOptionBytesError<E: std::fmt::Debug> {
+    #[error("invalid option discriminant byte (expected 0 or 1)")]
     Discriminant,
+    #[error("non-zero padding in None variant")]
     Padding,
+    #[error("failed to decode option value: {0:?}")]
     Value(E),
 }
 
@@ -16,7 +19,7 @@ impl<T: Blob> Blob for Option<T> {
     fn decode_bytes(src: Bytes<'_, Self>) -> Result<MaybeValid<Self>, Self::DecodeBytesError> {
         let mut fields = src.struct_fields();
 
-        match fields.trust_field::<u8>().into_ok() {
+        match fields.trust_field::<u8>().unwrap() {
             0 => {
                 // FIXME: check padding
                 Ok(MaybeValid::from(None))

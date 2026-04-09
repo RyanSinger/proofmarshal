@@ -1,7 +1,6 @@
 //! Tree heights.
 
-use std::convert::TryFrom;
-use std::ops::Range;
+use std::convert::{Infallible, TryFrom};
 use std::num::NonZeroU8;
 use std::fmt;
 use std::cmp;
@@ -9,7 +8,6 @@ use std::cmp;
 use thiserror::Error;
 
 use crate::impl_commit;
-use crate::commit::Commit;
 use crate::unreachable_unchecked;
 
 /// The height of a perfect binary tree.
@@ -32,11 +30,15 @@ pub struct HeightDyn([()]);
 #[derive(Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct NonZeroHeightDyn([()]);
 
+/// Trait for types that can be converted to a `Height`.
 pub trait ToHeight {
+    /// Converts this value to a `Height`.
     fn to_height(&self) -> Height;
 }
 
+/// Trait for types that can be converted to a `NonZeroHeight`.
 pub trait ToNonZeroHeight {
+    /// Converts this value to a `NonZeroHeight`.
     fn to_nonzero_height(&self) -> NonZeroHeight;
 }
 
@@ -81,6 +83,7 @@ impl From<NonZeroHeight> for u8 {
     }
 }
 
+/// Error returned when a height value is out of the valid range `0 ..= 63`.
 #[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
 #[error("out of range")]
 #[non_exhaustive]
@@ -90,7 +93,7 @@ impl TryFrom<Height> for NonZeroHeight {
     type Error = HeightError;
     #[inline(always)]
     fn try_from(n: Height) -> Result<Self, Self::Error> {
-        n.assert_valid();
+        n._assert_valid();
         match n.0 {
             0 => Err(HeightError),
             n => Ok(unsafe { NonZeroHeight::new_unchecked(NonZeroU8::new_unchecked(n)) }),
@@ -128,15 +131,18 @@ impl TryFrom<usize> for NonZeroHeight {
 }
 
 impl Height {
+    /// The maximum valid height (63), corresponding to 2^63 items.
     pub const MAX: u8 = 63;
+    /// Height zero, representing a single leaf.
     pub const ZERO: Self = unsafe { Self::new_unchecked(0) };
 
     #[inline(always)]
-    fn assert_valid(&self) {
+    fn _assert_valid(&self) {
         debug_assert!(self.0 <= Self::MAX);
     }
 
     #[inline(always)]
+    /// Creates a new `Height` if the value is in range.
     pub fn new(n: u8) -> Option<Self> {
         if n <= Self::MAX {
             Some(Self(n))
@@ -145,22 +151,26 @@ impl Height {
         }
     }
 
+    /// Creates a `Height` without validating the value. The caller must ensure `n <= 63`.
     pub const unsafe fn new_unchecked(n: u8) -> Self {
         Self(n)
     }
 
+    /// Returns the raw height value.
     #[inline(always)]
     pub const fn get(self) -> u8 {
         self.0
     }
 
     #[inline(always)]
+    /// Returns the number of items at this height: 2^height.
     pub fn len(self) -> usize {
-        self.assert_valid();
+        self._assert_valid();
         1 << self.0
     }
 
     #[inline]
+    /// Tries to increment the height by one, returning `None` if already at the maximum.
     pub fn try_increment(self) -> Option<NonZeroHeight> {
         if self.0 < Self::MAX {
             let n = unsafe { NonZeroU8::new_unchecked(self.0 + 1) };
@@ -175,11 +185,12 @@ impl Height {
 
 impl NonZeroHeight {
     #[inline(always)]
-    fn assert_valid(&self) {
+    fn _assert_valid(&self) {
         debug_assert!(self.0.get() <= Height::MAX);
     }
 
     #[inline(always)]
+    /// Creates a new `NonZeroHeight` if the value is in range.
     pub fn new(n: NonZeroU8) -> Option<Self> {
         if n.get() <= Height::MAX {
             Some(Self(n))
@@ -189,14 +200,17 @@ impl NonZeroHeight {
     }
 
     #[inline(always)]
+    /// Returns the raw non-zero height value.
     pub fn get(self) -> NonZeroU8 {
         self.0
     }
 
+    /// Creates a `NonZeroHeight` without validating the value. The caller must ensure `n.get() <= 63`.
     pub const unsafe fn new_unchecked(n: NonZeroU8) -> Self {
         Self(n)
     }
 
+    /// Decrements the height by one, returning a `Height`.
     pub fn decrement(self) -> Height {
         Height::new(self.0.get() - 1)
                .unwrap_or_else(|| unsafe { unreachable_unchecked!() })
@@ -252,6 +266,7 @@ impl fmt::Debug for NonZeroHeightDyn {
 }
 
 
+/// A placeholder height that panics when converted. Used as a default type parameter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 #[non_exhaustive]
 pub struct DummyHeight;
@@ -262,6 +277,7 @@ impl ToHeight for DummyHeight {
     }
 }
 
+/// A placeholder non-zero height that panics when converted. Used as a default type parameter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 #[non_exhaustive]
 pub struct DummyNonZeroHeight;
@@ -288,7 +304,7 @@ impl Primitive for Height {
 
     fn decode_blob_bytes(src: Bytes<'_, Self>) -> Result<Self, HeightError> {
         let mut fields = src.struct_fields();
-        let height = fields.trust_field().into_ok();
+        let height = fields.trust_field().unwrap();
         fields.assert_done();
         Self::new(height).ok_or(HeightError)
     }
@@ -314,7 +330,7 @@ impl Primitive for NonZeroHeight {
 
 impl Primitive for DummyHeight {
     const BLOB_SIZE: usize = 0;
-    type DecodeBytesError = !;
+    type DecodeBytesError = Infallible;
 
     fn encode_blob_bytes<'a>(&self, dst: BytesUninit<'a, Self>) -> Bytes<'a, Self> {
         dst.write_bytes(&[])
@@ -327,7 +343,7 @@ impl Primitive for DummyHeight {
 
 impl Primitive for DummyNonZeroHeight {
     const BLOB_SIZE: usize = 0;
-    type DecodeBytesError = !;
+    type DecodeBytesError = Infallible;
 
     fn encode_blob_bytes<'a>(&self, dst: BytesUninit<'a, Self>) -> Bytes<'a, Self> {
         dst.write_bytes(&[])
@@ -337,28 +353,6 @@ impl Primitive for DummyNonZeroHeight {
         Ok(Self)
     }
 }
-
-// --- Commit impls ----
-/*
-impl Commit for Height {
-    const VERBATIM_LEN: usize = 1;
-    type Committed = Self;
-
-    fn encode_verbatim(&self, dst: &mut impl WriteVerbatim) {
-        dst.write(&self.0)
-    }
-}
-
-impl Commit for NonZeroHeight {
-    const VERBATIM_LEN: usize = 1;
-    type Committed = Self;
-
-    fn encode_verbatim(&self, dst: &mut impl WriteVerbatim) {
-        dst.write(&self.0.get())
-    }
-}
-*/
-
 
 macro_rules! impl_cmp_ops {
     ($( $t:ty = $u:ty, )+) => {$(

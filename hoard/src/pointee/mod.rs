@@ -5,14 +5,28 @@ use std::ptr::{self, NonNull};
 
 use thiserror::Error;
 
+use std::convert::Infallible;
+
 use crate::blob::Blob;
 
+/// Custom pointer metadata trait, analogous to `std::ptr::Pointee`.
+///
+/// For sized types, `Metadata` is `()` and `LayoutError` is `Infallible`.
+/// For slices, `Metadata` is `usize` (the length).
+///
+/// This trait is needed because hoard works with its own fat pointer representation
+/// to support serialization of dynamically sized types.
 pub trait Pointee {
+    /// The metadata needed to reconstruct a fat pointer to this type.
     type Metadata : 'static + Copy + Blob + fmt::Debug + Eq + Ord;
+
+    /// Error type returned when metadata is invalid for this type.
     type LayoutError : 'static + std::error::Error + Send;
 
+    /// Extracts the metadata from a fat pointer.
     fn metadata(this: *const Self) -> Self::Metadata;
 
+    /// Returns the metadata for a sized type. Only meaningful when `Self: Sized`.
     fn sized_metadata() -> Self::Metadata
         where Self: Sized
     {
@@ -37,7 +51,7 @@ pub trait Pointee {
 
 impl<T> Pointee for T {
     type Metadata = ();
-    type LayoutError = !;
+    type LayoutError = Infallible;
 
     fn metadata(_: *const Self) -> Self::Metadata {
         ()
@@ -56,8 +70,9 @@ impl<T> Pointee for T {
     }
 }
 
+/// Error returned when a slice's metadata would produce a layout exceeding the maximum allocation size.
 #[derive(Debug, Error, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[error("FIXME")]
+#[error("slice layout exceeds maximum allocation size")]
 #[non_exhaustive]
 pub struct SliceLayoutError;
 

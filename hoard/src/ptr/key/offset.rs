@@ -1,29 +1,30 @@
 use std::marker::PhantomData;
-use std::convert::TryFrom;
+use std::convert::{Infallible, TryFrom};
 use std::cmp;
-
-use thiserror::Error;
 
 use crate::blob::{BlobDyn, Bytes, BytesUninit};
 use crate::primitive::Primitive;
-use crate::ptr::{Ptr, PtrClean, PtrBlob, AsZone, TryGet, Zone};
+use crate::ptr::{Ptr, PtrClean, PtrBlob, AsZone};
 use crate::save::{SaveRef, SaveRefPoll, Saver};
-use crate::load::LoadRef;
-use crate::pointee::Pointee;
 
 use super::{Key, Map};
 
-/// Slice offset.
+/// A byte offset into a slice based map.
+///
+/// `Offset` is used as the `PtrBlob` and `Map::Key` type for `[u8]` maps.
+/// It stores a 64 bit offset serialized in little endian format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Offset(u64);
 
 impl Offset {
     #[inline]
+    /// Creates a new `Offset` with the given byte position.
     pub const fn new(n: u64) -> Self {
         Self(n)
     }
 
     #[inline]
+    /// Returns the byte offset value.
     pub const fn get(self) -> u64 {
         self.0
     }
@@ -31,7 +32,7 @@ impl Offset {
 
 impl Primitive for Offset {
     const BLOB_SIZE: usize = 8;
-    type DecodeBytesError = !;
+    type DecodeBytesError = Infallible;
 
     #[inline]
     fn encode_blob_bytes<'a>(&self, dst: BytesUninit<'a, Self>) -> Bytes<'a, Self> {
@@ -45,9 +46,9 @@ impl Primitive for Offset {
     }
 }
 
-impl From<!> for Offset {
+impl From<Infallible> for Offset {
     #[inline]
-    fn from(never: !) -> Self { never }
+    fn from(never: Infallible) -> Self { match never {} }
 }
 
 impl PtrBlob for Offset {
@@ -79,46 +80,11 @@ impl_cmp! {
 }
 
 
-#[derive(Debug)]
-pub struct DirtyOffsetSaver<'m, M: ?Sized> {
-    map: &'m M,
-    initial_offset: usize,
-    dst: Vec<u8>,
-}
-
-impl<'m, M: ?Sized> DirtyOffsetSaver<'m, M>
-where M: AsRef<[u8]>,
-{
-    pub fn new(map: &'m M) -> Self {
-        Self {
-            initial_offset: map.as_ref().len(),
-            map,
-            dst: vec![],
-        }
-    }
-}
-
-/*
-impl<'m, M: ?Sized> DirtyOffsetSaver<'m, M>
-where M: Map<Key = Offset>
-{
-    pub fn save<T: ?Sized>(mut self, value: &T) -> (Offset, Vec<u8>)
-        where T: SaveRef<Key<'m, M>, Offset>
-    {
-        let mut poll = value.init_save_ref();
-
-        poll.save_ref_poll(&mut self).into_ok();
-
-        let metadata = poll.blob_metadata();
-        let offset = self.save_blob_with(poll.blob_metadata(), |dst| {
-            poll.encode_blob_dyn_bytes(dst)
-        }).into_ok();
-
-        (offset, self.dst)
-    }
-}
-*/
-
+/// Saves data by appending blobs to a byte buffer and recording their offsets.
+///
+/// `OffsetSaver` is the primary `Saver` implementation. It takes a reference to an existing
+/// map (for resolving clean pointers) and builds a new byte buffer with all saved data.
+/// After saving, you get back the root offset and the complete byte buffer.
 #[derive(Debug)]
 pub struct OffsetSaver<'m, M: ?Sized> {
     map: &'m M,
@@ -128,6 +94,7 @@ pub struct OffsetSaver<'m, M: ?Sized> {
 impl<'m, M: ?Sized> OffsetSaver<'m, M>
 where M: Map<Key = Offset> + AsRef<[u8]>
 {
+    /// Creates a new saver that will resolve clean pointers via the given map.
     pub fn new(map: &'m M) -> Self {
         Self {
             map,
@@ -135,6 +102,7 @@ where M: Map<Key = Offset> + AsRef<[u8]>
         }
     }
 
+    /// Saves a value, returning its root offset and the complete serialized byte buffer.
     pub fn try_save<T: ?Sized>(mut self, value: &T) -> Result<(Offset, Vec<u8>), Box<dyn std::error::Error>>
         where T: SaveRef<Offset>,
               Key<'m, M>: From<T::PtrClean>,
@@ -181,7 +149,7 @@ impl<'m, M: ?Sized> BlobSaver for OffsetSaver<'m, M>
 where M: Map
 {
     type MapError = M::Error;
-    type SaveError = !;
+    type SaveError = Infallible;
 
     type Key = Key<'m, M>;
 
