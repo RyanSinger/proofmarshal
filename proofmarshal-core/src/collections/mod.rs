@@ -19,3 +19,6 @@ pub mod perfecttree;
 
 /// Merkle Mountain Ranges: the authenticated equivalent of a `Vec`.
 pub mod mmr;
+
+/// Merkle inclusion proofs for PerfectTree and MMR.
+pub mod proof;

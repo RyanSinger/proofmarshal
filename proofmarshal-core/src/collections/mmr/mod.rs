@@ -185,7 +185,7 @@ where T: Load,
 /// Returns `None` if the index is out of bounds.
 ///
 /// This is a separate function so it can be easily tested at the extremes.
-fn idx_to_containing_height(len: NonZeroLength, idx: usize) -> Option<(Height, usize)> {
+pub(crate) fn idx_to_containing_height(len: NonZeroLength, idx: usize) -> Option<(Height, usize)> {
     let len = usize::from(len);
     if idx < len {
         // How does this work?
