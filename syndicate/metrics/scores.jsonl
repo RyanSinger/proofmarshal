@@ -1,0 +1,1 @@
+{"generation": 1, "scores": {"working_core_path": 3, "modernized_foundation": 5, "real_error_types": 5, "test_coverage": 3, "readme_use_case": 5, "doc_comments": 4, "remove_dead_code": 3}, "avg": 4.0, "model": "opus", "criteria_changed": false, "phase": "exploration", "ratchet": "added: compilation verification", "timestamp": "2026-04-09T00:00:00Z"}

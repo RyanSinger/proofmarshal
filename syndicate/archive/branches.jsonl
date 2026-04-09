@@ -1,0 +1,2 @@
+{"generation": 1, "variant": "a", "branch": "gen-1-a", "parent": "seed", "score": 3.3, "pruned": false, "operator": "decompose", "change": "bottom-up: fix Load/Save, replace FIXMEs, add tests, modernize deps"}
+{"generation": 1, "variant": "b", "branch": "gen-1-b", "parent": "seed", "score": 3.0, "pruned": false, "operator": "invert", "change": "top-down: README, doc comments, API cleanup, macro visibility"}

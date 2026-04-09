@@ -13,3 +13,5 @@
 6. **Doc comments on public API**: Every public trait, type, and method has a doc comment explaining what it does and when you'd use it.
 
 7. **Remove dead code**: No commented-out modules, no blanket `#[allow(dead_code)]` suppressions. Either restore or cut abandoned directions. A usable library has a clean surface.
+
+8. **Compilation verification**: All changes compile successfully on nightly Rust. Tests pass. No regressions from dependency upgrades or trait signature changes.
