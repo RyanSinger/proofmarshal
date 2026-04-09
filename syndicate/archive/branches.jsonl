@@ -1,2 +1,0 @@
-{"generation": 1, "variant": "a", "branch": "gen-1-a", "parent": "seed", "score": 3.5, "pruned": false, "operator": "decompose", "change": "fix PairDyn bug, implement MMR/HashBag commitments"}
-{"generation": 1, "variant": "b", "branch": "gen-1-b", "parent": "seed", "score": 3.0, "pruned": false, "operator": "constrain", "change": "add proof module with PerfectTreeProof and MMRProof"}

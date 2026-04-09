@@ -1,1 +1,5 @@
-
+{"origin": "installed-plugin", "kind": "skill", "name": "superpowers:test-driven-development", "description": "Use when implementing any feature or bugfix, before writing implementation code"}
+{"origin": "installed-plugin", "kind": "skill", "name": "superpowers:systematic-debugging", "description": "Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes"}
+{"origin": "installed-plugin", "kind": "skill", "name": "superpowers:verification-before-completion", "description": "Use when about to claim work is complete, before committing or creating PRs"}
+{"origin": "installed-plugin", "kind": "skill", "name": "voice-check:writing-guard", "description": "Use BEFORE drafting any prose, emails, documents, summaries"}
+{"origin": "installed-plugin", "kind": "skill", "name": "simplify", "description": "Review changed code for reuse, quality, and efficiency, then fix any issues found"}

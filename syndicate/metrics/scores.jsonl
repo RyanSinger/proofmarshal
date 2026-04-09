@@ -1,1 +1,0 @@
-{"generation": 1, "scores": {"commitments_work": 5, "inclusion_proofs": 4, "proof_serialization": 1, "validation_on_load": 1, "tests_prove_correctness": 4, "compiles_and_passes": 5}, "avg": 3.33, "model": "opus", "criteria_changed": false, "phase": "exploration", "ratchet": "added: README documents proof API", "timestamp": "2026-04-09T00:00:00Z"}

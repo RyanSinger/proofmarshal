@@ -1,1 +1,0 @@
-Make proofmarshal useful as a Merkle proof library. The data structures and serialization work, but commitments are broken/incomplete, there are no inclusion proofs, and validation on load is a no-op. Fix these so someone would actually reach for this library when they need authenticated data structures.
