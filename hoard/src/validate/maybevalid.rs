@@ -1,6 +1,13 @@
 use crate::owned::{Ref, IntoOwned};
 
-/// A wrapper type representing data that might not be fully valid.
+/// A wrapper type representing data that might not be fully validated.
+///
+/// All deserialized data in hoard passes through `MaybeValid` before it can be used.
+/// This prevents accidental use of unvalidated data from untrusted sources. To extract
+/// the inner value, call `.trust()` (for owned values) or `.trust_ref()` (for references),
+/// indicating that you accept the data as valid.
+///
+/// `MaybeValid` is `#[repr(transparent)]`, so it has the same layout as `T`.
 #[derive(Debug)]
 #[repr(transparent)]
 pub struct MaybeValid<T: ?Sized>(T);

@@ -9,6 +9,10 @@ use crate::ptr::{Ptr, PtrClean, PtrBlob, AsZone};
 
 pub mod impls;
 
+/// The driver that coordinates saving data into a target zone.
+///
+/// A `Saver` resolves clean pointers (by looking them up in the source zone),
+/// polls save operations to completion, and writes blob data to the destination.
 pub trait Saver {
     type Error;
 
@@ -41,6 +45,10 @@ pub trait Saver {
 
 }
 
+/// A sized type that can be saved (serialized) to a destination zone.
+///
+/// `Save` is the serialization counterpart to `Load`. Calling `init_save()` returns
+/// a `SavePoll` that can be driven to completion by a `Saver`.
 pub trait Save<DstPtr> : Load {
     type DstBlob : Blob;
 
@@ -56,6 +64,7 @@ pub trait Save<DstPtr> : Load {
     }
 }
 
+/// In progress save operation that can be polled to completion.
 pub trait SavePoll {
     type SrcPtr : PtrClean;
     type DstPtr;
@@ -72,6 +81,9 @@ pub trait SavePoll {
     }
 }
 
+/// Saving of potentially unsized data behind pointers.
+///
+/// There is a blanket implementation for all `T: Save`.
 pub trait SaveRef<DstPtr> : LoadRef {
     type DstBlob : ?Sized + BlobDyn<Metadata = Self::Metadata>;
 
@@ -87,6 +99,7 @@ pub trait SaveRef<DstPtr> : LoadRef {
     }
 }
 
+/// In progress save operation for potentially unsized data.
 pub trait SaveRefPoll {
     type SrcPtr : PtrClean;
     type DstPtr;

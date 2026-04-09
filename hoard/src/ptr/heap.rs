@@ -4,6 +4,13 @@ use std::mem;
 
 use super::*;
 
+/// A heap allocated pointer, analogous to `Box` but implementing the `Ptr` trait.
+///
+/// `Heap` stores data on the system heap. It always has dirty (in memory) data,
+/// so `try_get_dirty` always succeeds. Its clean pointer type is `!` (never type),
+/// meaning heap pointers can never be in a "clean" (serialized) state.
+///
+/// Use `Heap::alloc(value)` to create a `Bag<T, Heap>`.
 #[derive(Debug)]
 pub struct Heap {
     raw: NonNull<()>,

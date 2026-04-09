@@ -9,6 +9,10 @@ use crate::blob::{BlobDyn, Bytes};
 
 use super::*;
 
+/// A read only storage backend that maps keys to blob data.
+///
+/// Implementations include `[u8]` (byte slice), which maps `Offset` keys to byte ranges.
+/// Custom implementations could map to files, databases, or network resources.
 pub trait Map {
     type Id : 'static + Send + Copy + fmt::Debug + PartialEq + Eq;
     type Error : error::Error + 'static + Send;

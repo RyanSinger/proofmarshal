@@ -7,6 +7,11 @@ use core::ptr;
 
 use super::Take;
 
+/// An owning reference to a potentially unsized value.
+///
+/// `RefOwn` is similar to `Box` but does not manage allocation. It holds a pointer to
+/// data and will drop the data when itself is dropped. It is used during ownership
+/// transfers in zone pointer operations.
 #[repr(transparent)]
 pub struct RefOwn<'a, T: 'a + ?Sized> {
     marker: PhantomData<&'a T>,

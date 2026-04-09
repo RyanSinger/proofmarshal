@@ -9,6 +9,11 @@ pub use self::offset::Offset;
 pub mod map;
 pub use self::map::Map;
 
+/// A clean (read only) pointer that references data in a `Map` by key.
+///
+/// `Key` combines a lookup key with a reference to the map that holds the data.
+/// It implements `PtrClean`, meaning it requires no deallocation.
+/// Use it to load data from byte slices, files, or other map implementations.
 #[derive(Debug)]
 pub struct Key<'a, M: ?Sized, K = <M as Map>::Key> {
     key: K,
@@ -100,9 +105,16 @@ impl<'a, M: ?Sized + Map> Get for Key<'a, M> {
     }
 }
 
+/// A mutable pointer that holds either a `Key` (clean, read only) or a `Heap` (dirty, writable).
+///
+/// `KeyMut` implements copy on write semantics. Data starts as a `Key` referencing
+/// external storage. On the first mutable access, the data is loaded into a `Heap`
+/// allocation. Subsequent reads and writes use the heap copy.
 #[derive(Debug)]
 pub enum KeyMut<'a, M: ?Sized, K = <M as Map>::Key> {
+    /// Clean state: data is in the map.
     Key(Key<'a, M, K>),
+    /// Dirty state: data has been copied to the heap.
     Heap(Heap),
 }
 

@@ -14,6 +14,13 @@ use crate::owned::{Ref, Take, IntoOwned, RefOwn};
 use crate::ptr::{Ptr, PtrClean, PtrBlob, Get, TryGet, GetMut, TryGetMut, AsZone};
 use crate::save::{Save, SavePoll, SaveRef, SaveRefPoll, Saver};
 
+/// An owning container for data behind a zone pointer, analogous to `Box`.
+///
+/// `Bag<T, P>` owns data of type `T` stored via pointer type `P`. When the `Bag`
+/// is dropped, the pointer's `dealloc` method is called. The data can be accessed
+/// via `get()` / `try_get()` (for reading) or `get_mut()` / `try_get_mut()` (for writing).
+///
+/// A `Bag` is serializable as a `Blob` when both `T: BlobDyn` and `P: PtrBlob`.
 #[repr(C)]
 pub struct Bag<T: ?Sized + Pointee, P: Ptr> {
     marker: PhantomData<T>,

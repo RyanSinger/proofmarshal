@@ -17,12 +17,21 @@ mod impls;
 pub mod sha256;
 pub use self::sha256::*;
 
+/// A cryptographic digest type (e.g. SHA256).
+///
+/// Digests are fixed size byte arrays that serve as cryptographic fingerprints.
+/// Each `Digest` type has an associated `Hasher` that produces instances of it.
 pub trait Digest : Primitive + Default + AsRef<[u8]> + AsMut<[u8]> + Eq
 {
+    /// The hasher that produces this digest type.
     type Hasher : Default + Hasher<Output = Self>;
 }
 
+/// A streaming cryptographic hash function.
+///
+/// Feed bytes via `hash_bytes()`, then call `finish()` to produce the digest.
 pub trait Hasher {
+    /// The digest type produced by this hasher.
     type Output;
 
     fn hash_bytes(&mut self, buf: &[u8]);
@@ -74,7 +83,10 @@ pub trait Commit {
     }
 }
 
-/// Variable-length commitments.
+/// Commitments for potentially unsized types.
+///
+/// There is a blanket implementation for all `T: Commit`, so you only need to implement
+/// this directly for dynamically sized types like slices.
 pub trait CommitRef {
     const HASH_COMMITMENT_METADATA: bool;
     type CommitmentDyn : 'static + ?Sized + BlobDyn;

@@ -7,8 +7,18 @@ use thiserror::Error;
 
 use crate::blob::Blob;
 
+/// Custom pointer metadata trait, analogous to `std::ptr::Pointee`.
+///
+/// For sized types, `Metadata` is `()` and `LayoutError` is `!` (infallible).
+/// For slices, `Metadata` is `usize` (the length).
+///
+/// This trait is needed because hoard works with its own fat pointer representation
+/// to support serialization of dynamically sized types.
 pub trait Pointee {
+    /// The metadata needed to reconstruct a fat pointer to this type.
     type Metadata : 'static + Copy + Blob + fmt::Debug + Eq + Ord;
+
+    /// Error type returned when metadata is invalid for this type.
     type LayoutError : 'static + std::error::Error + Send;
 
     fn metadata(this: *const Self) -> Self::Metadata;

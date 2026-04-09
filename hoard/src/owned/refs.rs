@@ -3,9 +3,16 @@ use std::borrow::Borrow;
 
 use super::IntoOwned;
 
+/// A reference that is either borrowed from a zone or owned.
+///
+/// When data is loaded from a zone, it may be returned as a borrowed reference
+/// (if the zone keeps the data alive, e.g. heap) or as an owned value (if the zone
+/// produced a copy, e.g. deserialized from bytes). `Ref` unifies both cases.
 #[derive(Debug)]
 pub enum Ref<'a, T: ?Sized + IntoOwned> {
+    /// Data borrowed from the zone.
     Borrowed(&'a T),
+    /// Data owned by the caller (deserialized or copied).
     Owned(T::Owned),
 }
 

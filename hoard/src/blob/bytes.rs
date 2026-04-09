@@ -17,6 +17,7 @@ pub struct Bytes<'a, T: ?Sized + BlobDyn> {
     ptr: *const T,
 }
 
+/// A `Bytes` that has been validated (decoded successfully from a blob).
 pub struct ValidBytes<'a, T: ?Sized + BlobDyn>(Bytes<'a, T>);
 
 impl<'a, T: ?Sized + BlobDyn> Clone for Bytes<'a, T> {
@@ -39,6 +40,7 @@ pub struct BytesUninit<'a, T: ?Sized + BlobDyn> {
     ptr: *mut T,
 }
 
+/// Cursor for reading fields sequentially from a blob's `Bytes`.
 pub struct StructCursor<'a, T: ?Sized + BlobDyn> {
     bytes: Bytes<'a, T>,
     idx: usize,

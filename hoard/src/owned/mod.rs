@@ -13,8 +13,15 @@ pub use self::take::Take;
 pub mod refs;
 pub use self::refs::Ref;
 
+/// Conversion from a potentially unsized type to its owned form.
+///
+/// For sized types, `Owned = Self`. For slices, `Owned = Vec<T>`.
+/// This trait enables zone pointers to transfer ownership of dynamically sized data.
 pub trait IntoOwned {
+    /// The owned form of this type.
     type Owned : Borrow<Self> + Take<Self>;
+
+    /// Converts an owned reference into the owned form.
     fn into_owned(self: RefOwn<Self>) -> Self::Owned;
 }
 

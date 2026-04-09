@@ -8,6 +8,11 @@ use crate::save::{Save, SavePoll, Saver};
 
 pub mod impls;
 
+/// A `Copy` type with no internal pointers that can be serialized to a fixed size blob.
+///
+/// Implement this trait instead of `Blob` + `Load` + `Save` separately for simple
+/// value types like integers, booleans, and fixed size byte arrays. The blanket
+/// implementations will derive `Blob`, `Load`, and `Save` automatically.
 pub trait Primitive : 'static + Copy {
     type DecodeBytesError : 'static + std::error::Error + Send;
     const BLOB_SIZE: usize;

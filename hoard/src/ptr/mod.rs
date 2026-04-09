@@ -15,14 +15,19 @@ pub use self::heap::Heap;
 pub mod key;
 pub use self::key::Key;
 
-//pub mod cow;
-//pub use self::cow::Cow;
+// TODO: Cow pointer type is not yet implemented.
+// pub mod cow;
 
 pub mod error;
 pub use self::error::{Error, ErrorKind};
 
 
+/// Conversion trait for obtaining a reference to a zone of a particular type.
+///
+/// This enables pointer types to work with zones that implement multiple zone interfaces,
+/// by providing a uniform way to extract the relevant zone reference.
 pub trait AsZone<Z: ?Sized> {
+    /// Returns a reference to the zone.
     fn as_zone(&self) -> &Z;
 }
 
@@ -38,7 +43,13 @@ impl<T: ?Sized> AsZone<T> for T {
     }
 }
 
+/// A storage backend identifier.
+///
+/// Zones represent where data is stored. The unit type `()` is the zone for data that
+/// has no external storage (heap allocated or inline). Other zones represent disk backed,
+/// network backed, or other storage locations.
 pub trait Zone : Copy + AsZone<()> {
+    /// A unique identifier for this zone instance, used in error reporting.
     type Id : 'static + Send;
 }
 
@@ -46,6 +57,12 @@ impl Zone for () {
     type Id = ();
 }
 
+/// A pointer that may hold either "dirty" (in memory) or "clean" (serialized/external) data.
+///
+/// This is the core pointer trait in hoard. A `Ptr` can contain data directly (dirty) or
+/// reference data stored externally (clean). When data is modified, it transitions from clean
+/// to dirty (copy on write). The `try_get_dirty` family of methods attempt to access the dirty
+/// value, returning `Err(Clean)` if the pointer is in its clean state.
 pub trait Ptr : Sized {
     type Zone : Zone;
     type Clean : PtrClean<Zone = Self::Zone, Blob = Self::Blob>;
@@ -111,7 +128,10 @@ impl<P: PtrClean> Ptr for P {
     }
 }
 
-/// Raw blob.
+/// A pointer in its raw serialized form (a fixed size blob of bytes).
+///
+/// `PtrBlob` types are the simplest pointer representation: just a `Copy + Blob` value
+/// with no zone information. They serve as the base case in the `PtrClean -> PtrBlob` chain.
 pub trait PtrBlob : Copy + Blob {
 }
 
@@ -134,7 +154,13 @@ impl<P: PtrBlob> PtrClean for P {
 impl PtrBlob for ! {}
 impl PtrBlob for () {}
 
+/// A pointer that can attempt to load and dereference data, possibly failing.
+///
+/// Unlike `Ptr::try_get_dirty` which only accesses in memory data, `TryGet` can
+/// load data from the zone (e.g., from disk) and return it. The load may fail with
+/// an `Error` (e.g., I/O error, corrupt data).
 pub trait TryGet : Ptr {
+    /// The error type returned when loading fails.
     type Error;
 
     unsafe fn try_get<T: ?Sized>(&self, metadata: T::Metadata) -> Result<MaybeValid<Ref<T>>, Self::Error>
@@ -154,6 +180,10 @@ pub trait TryGet : Ptr {
     }
 }
 
+/// A pointer that can load and dereference data, panicking on failure.
+///
+/// This is the infallible counterpart to `TryGet`. Implementations should panic
+/// with a meaningful message if loading fails.
 pub trait Get : TryGet {
     #[track_caller]
     unsafe fn get<T: ?Sized>(&self, metadata: T::Metadata) -> MaybeValid<Ref<T>>
@@ -175,12 +205,14 @@ pub trait Get : TryGet {
     }
 }
 
+/// A pointer that can attempt to load a mutable reference, possibly failing.
 pub trait TryGetMut : TryGet {
     unsafe fn try_get_mut<T: ?Sized>(&mut self, metadata: T::Metadata) -> Result<MaybeValid<&mut T>, Self::Error>
         where T: LoadRef,
               Self::Zone: AsZone<T::Zone>;
 }
 
+/// A pointer that can load a mutable reference, panicking on failure.
 pub trait GetMut : Get + TryGetMut {
     #[track_caller]
     unsafe fn get_mut<T: ?Sized>(&mut self, metadata: T::Metadata) -> MaybeValid<&mut T>

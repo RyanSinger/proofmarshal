@@ -13,7 +13,10 @@ use crate::pointee::Pointee;
 
 use super::{Key, Map};
 
-/// Slice offset.
+/// A byte offset into a slice based map.
+///
+/// `Offset` is used as the `PtrBlob` and `Map::Key` type for `[u8]` maps.
+/// It stores a 64 bit offset serialized in little endian format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Offset(u64);
 
@@ -119,6 +122,11 @@ where M: Map<Key = Offset>
 }
 */
 
+/// Saves data by appending blobs to a byte buffer and recording their offsets.
+///
+/// `OffsetSaver` is the primary `Saver` implementation. It takes a reference to an existing
+/// map (for resolving clean pointers) and builds a new byte buffer with all saved data.
+/// After saving, you get back the root offset and the complete byte buffer.
 #[derive(Debug)]
 pub struct OffsetSaver<'m, M: ?Sized> {
     map: &'m M,
