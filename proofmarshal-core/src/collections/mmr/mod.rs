@@ -32,6 +32,10 @@ use crate::collections::perfecttree::PerfectTree;
 pub mod peaktree;
 use self::peaktree::{PeakTree, PeakTreeDyn, DecodePeakTreeBytesError, DecodePeakTreeDynBytesError, PeakTreeSavePoll};
 
+/// A Merkle Mountain Range: an append only authenticated collection similar to `Vec`.
+///
+/// The MMR is composed of one or more "peaks", each of which is a perfect binary Merkle tree.
+/// Items can be pushed onto the end, which may trigger peak merging.
 #[derive(Debug)]
 pub struct MMR<T, P: Ptr, D: Digest = Sha256Digest> {
     peaks: Option<PeakTree<T, P, D>>,
@@ -41,11 +45,7 @@ impl<T: Commit, P: Ptr, D: Digest> Commit for MMR<T, P, D> {
     type Commitment = MMR<T::Commitment, (), D>;
 
     fn to_commitment(&self) -> Self::Commitment {
-        /*
-        MMR {
-            peaks: self.peaks.to_commitment(),
-        }
-        */ todo!()
+        todo!("MMR::to_commitment requires PeakTree commit support")
     }
 }
 
@@ -57,12 +57,14 @@ impl<T, P: Ptr, D: Digest> Default for MMR<T, P, D>
 }
 
 impl<T, P: Ptr, D: Digest> MMR<T, P, D> {
+    /// Creates an empty MMR with no items.
     pub fn new() -> Self {
         Self {
             peaks: None,
         }
     }
 
+    /// Returns the total number of items in the MMR.
     pub fn len(&self) -> Length {
         self.peaks.as_ref()
             .map(|peaks| {
@@ -70,10 +72,12 @@ impl<T, P: Ptr, D: Digest> MMR<T, P, D> {
             }).unwrap_or(Length(0))
     }
 
+    /// Returns a reference to the peak tree, or `None` if the MMR is empty.
     pub fn peaks(&self) -> Option<&PeakTree<T, P, D>> {
         self.peaks.as_ref()
     }
 
+    /// Returns a mutable reference to the peak tree, or `None` if the MMR is empty.
     pub fn peaks_mut(&mut self) -> Option<&mut PeakTree<T, P, D>> {
         self.peaks.as_mut()
     }
@@ -83,6 +87,7 @@ impl<T, P: Ptr, D: Digest> MMR<T, P, D>
 where T: Load,
       P::Zone: AsZone<T::Zone>
 {
+    /// Tries to push a value onto the end of the MMR. Returns `Err(value)` if the MMR is at maximum capacity.
     pub fn try_push(&mut self, value: T) -> Result<(), T>
         where P: GetMut + Default
     {
@@ -97,6 +102,7 @@ where T: Load,
         }
     }
 
+    /// Tries to push a pre-constructed leaf onto the end of the MMR.
     pub fn try_push_leaf(&mut self, leaf: Leaf<T, P, D>) -> Result<(), Leaf<T, P, D>>
         where P: GetMut + Default
     {
@@ -113,6 +119,7 @@ where T: Load,
         }
     }
 
+    /// Returns a reference to the item at the given index, or `None` if out of bounds.
     pub fn get(&self, idx: usize) -> Option<Ref<T>>
         where P: Get,
     {
@@ -124,12 +131,14 @@ where T: Load,
         })
     }
 
+    /// Consumes the MMR and returns the owned item at the given index.
     pub fn into_get(self, idx: usize) -> Option<T>
         where P: Get,
     {
         self.into_get_leaf(idx).map(|leaf| leaf.take())
     }
 
+    /// Returns a reference to the leaf at the given index, or `None` if out of bounds.
     pub fn get_leaf(&self, idx: usize) -> Option<Ref<Leaf<T, P, D>>>
         where P: Get
     {
@@ -151,6 +160,7 @@ where T: Load,
         }
     }
 
+    /// Consumes the MMR and returns the owned leaf at the given index.
     pub fn into_get_leaf(self, idx: usize) -> Option<Leaf<T, P, D>>
         where P: Get
     {
@@ -250,11 +260,13 @@ fn idx_to_containing_height(len: NonZeroLength, idx: usize) -> Option<(Height, u
 
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
 #[doc(hidden)]
 pub enum DecodeMMRBytesError<Peaks: error::Error, Len: error::Error> {
+    #[error("failed to decode MMR peak tree: {0}")]
     Peaks(Peaks),
+    #[error("failed to decode MMR length: {0}")]
     Len(Len),
+    #[error("non-zero padding found in empty MMR")]
     NonZeroPadding,
 }
 
@@ -301,13 +313,14 @@ impl<T, P: Ptr, D: Digest> Load for MMR<T, P, D>
 where T: Load
 {
     type Blob = MMR<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
-    fn load(blob: Self::Blob, zone: &Self::Zone) -> Self {
+    fn load_maybe_valid(blob: MaybeValid<&Self::Blob>, zone: &Self::Zone) -> MaybeValid<Self> {
+        let blob = blob.trust();
         Self {
-            peaks: Load::load(blob.peaks, zone),
-        }
+            peaks: blob.peaks.as_ref().map(|p| Load::load(p, zone)),
+        }.into()
     }
 }
 
@@ -319,7 +332,7 @@ pub struct MMRSavePoll<Q: PtrBlob, T: Save<Q>, P: Ptr, D: Digest> {
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SavePoll for MMRSavePoll<Q, T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type SrcPtr = P::Clean;
     type DstPtr = Q;
@@ -344,7 +357,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> Save<Q> for MMR<T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type DstBlob = MMR<T::DstBlob, Q, D>;
     type SavePoll = MMRSavePoll<Q, T, P, D>;
@@ -546,5 +559,91 @@ mod tests {
         for i in 0 .. 511 {
             assert_eq!(bag.get().get(i as usize).unwrap(), &i);
         }
+    }
+
+    #[test]
+    fn mmr_new_is_empty() {
+        let mmr = MMR::<u32, Heap>::new();
+        assert_eq!(mmr.len(), Length(0));
+        assert!(mmr.peaks().is_none());
+    }
+
+    #[test]
+    fn mmr_default_is_empty() {
+        let mmr = MMR::<u32, Heap>::default();
+        assert_eq!(mmr.len(), Length(0));
+    }
+
+    #[test]
+    fn mmr_push_one_item() {
+        let mut mmr = MMR::<u32, Heap>::new();
+        mmr.try_push(42u32).unwrap();
+        assert_eq!(usize::from(mmr.len()), 1);
+        assert_eq!(mmr.get(0).unwrap(), &42u32);
+        assert_eq!(mmr.get(1), None);
+    }
+
+    #[test]
+    fn mmr_push_multiple_items() {
+        let mut mmr = MMR::<u32, Heap>::new();
+        for i in 0..10 {
+            mmr.try_push(i * 100).unwrap();
+        }
+        assert_eq!(usize::from(mmr.len()), 10);
+        for i in 0..10u32 {
+            assert_eq!(mmr.get(i as usize).unwrap(), &(i * 100));
+        }
+    }
+
+    #[test]
+    fn mmr_push_power_of_two_items() {
+        // Powers of two cause peak merging
+        let mut mmr = MMR::<u8, Heap>::new();
+        for i in 0..8u8 {
+            mmr.try_push(i).unwrap();
+        }
+        assert_eq!(usize::from(mmr.len()), 8);
+        for i in 0..8u8 {
+            assert_eq!(mmr.get(i as usize).unwrap(), &i);
+        }
+    }
+
+    #[test]
+    fn mmr_get_out_of_bounds() {
+        let mut mmr = MMR::<u32, Heap>::new();
+        mmr.try_push(1).unwrap();
+        assert!(mmr.get(1).is_none());
+        assert!(mmr.get(100).is_none());
+        assert!(mmr.get(usize::MAX).is_none());
+    }
+
+    #[test]
+    fn mmr_into_get() {
+        let mut mmr = MMR::<u32, Heap>::new();
+        mmr.try_push(55).unwrap();
+        mmr.try_push(66).unwrap();
+        mmr.try_push(77).unwrap();
+        let val = mmr.into_get(1).unwrap();
+        assert_eq!(val, 66);
+    }
+
+    #[test]
+    fn mmr_len_tracks_pushes() {
+        let mut mmr = MMR::<u8, Heap>::new();
+        for i in 0..20u8 {
+            assert_eq!(usize::from(mmr.len()), i as usize);
+            mmr.try_push(i).unwrap();
+        }
+        assert_eq!(usize::from(mmr.len()), 20);
+    }
+
+    #[test]
+    fn mmr_save_empty() {
+        let mmr = MMR::<u8, Heap>::new();
+        let saver = OffsetSaver::new(&[][..]);
+        let (offset, buf) = saver.try_save(&mmr).unwrap();
+        assert_eq!(offset, 0);
+        // All zeros for an empty MMR
+        assert!(buf.iter().all(|&b| b == 0));
     }
 }

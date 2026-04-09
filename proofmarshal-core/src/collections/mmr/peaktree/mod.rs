@@ -4,7 +4,7 @@ use std::fmt;
 use std::error;
 use std::mem::{self, ManuallyDrop};
 use std::ops::{Deref, DerefMut};
-use std::convert::TryFrom;
+use std::convert::{Infallible, TryFrom};
 use std::ptr;
 
 use thiserror::Error;
@@ -595,7 +595,7 @@ macro_rules! impl_pointee {
     ($t:ident, $meta_ty:ty) => {
         impl<T, P: Ptr, D: Digest> Pointee for $t<T, P, D> {
             type Metadata = $meta_ty;
-            type LayoutError = !;
+            type LayoutError = Infallible;
 
             fn metadata(ptr: *const Self) -> Self::Metadata {
                 unsafe {
@@ -664,8 +664,8 @@ macro_rules! impl_deref {
         impl<T, P: Ptr, D: Digest> IntoOwned for $u<T, P, D> {
             type Owned = $t<T, P, D>;
 
-            fn into_owned(self: RefOwn<'_, Self>) -> Self::Owned {
-                let this = RefOwn::leak(self);
+            fn into_owned(this: RefOwn<'_, Self>) -> Self::Owned {
+                let this = RefOwn::leak(this);
                 unsafe {
                     $t {
                         marker: PhantomData,
@@ -757,10 +757,11 @@ impl_commit_for_sized! {
 // ------- hoard impls ----------
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
 #[doc(hidden)]
 pub enum DecodePeakTreeBytesError<Raw: error::Error, NonZeroLength: error::Error> {
+    #[error("failed to decode peak tree raw node: {0}")]
     Raw(Raw),
+    #[error("failed to decode peak tree length (expected non-zero): {0}")]
     NonZeroLength(NonZeroLength),
 }
 
@@ -791,19 +792,20 @@ impl<T, P: Ptr, D: Digest> Load for PeakTree<T, P, D>
 where T: Load
 {
     type Blob = PeakTree<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
-    fn load(blob: Self::Blob, zone: &Self::Zone) -> Self {
+    fn load_maybe_valid(blob: MaybeValid<&Self::Blob>, zone: &Self::Zone) -> MaybeValid<Self> {
+        let blob = blob.trust();
         let len = blob.len;
-        let raw = blob.into_raw_node();
-        let raw = Load::load(raw, zone);
-        unsafe { Self::from_raw_node(raw, len) }
+        let raw_ref = &*blob.raw;
+        let raw = Load::load(raw_ref, zone);
+        unsafe { Self::from_raw_node(raw, len) }.into()
     }
 }
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
+#[error("failed to decode peak tree dyn node: {0}")]
 #[doc(hidden)]
 pub struct DecodePeakTreeDynBytesError<Raw: error::Error>(pub(crate) Raw);
 
@@ -813,7 +815,7 @@ where T: 'static,
 {
     type DecodeBytesError = DecodePeakTreeDynBytesError<<raw::Node<T, P, D> as Blob>::DecodeBytesError>;
 
-    fn try_size(_len: Self::Metadata) -> Result<usize, !> {
+    fn try_size(_len: Self::Metadata) -> Result<usize, Infallible> {
         Ok(<raw::Node<T, P, D> as Blob>::SIZE)
     }
 
@@ -836,23 +838,24 @@ impl<T, P: Ptr, D: Digest> LoadRef for PeakTreeDyn<T, P, D>
 where T: Load
 {
     type BlobDyn = PeakTreeDyn<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
     fn load_owned_from_bytes(src: Bytes<'_, Self::BlobDyn>, zone: &Self::Zone)
         -> Result<MaybeValid<Self::Owned>, <Self::BlobDyn as BlobDyn>::DecodeBytesError>
     {
-        let blob = <Self::BlobDyn as BlobDyn>::decode_bytes(src)?;
-        let owned = PeakTree::<T, P, D>::load_maybe_valid(blob, zone).trust();
+        let blob = <Self::BlobDyn as BlobDyn>::decode_bytes(src)?.trust();
+        let owned = PeakTree::<T, P, D>::load(&blob, zone);
         Ok(MaybeValid::from(owned))
     }
 }
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
 #[doc(hidden)]
 pub enum DecodeInnerBytesError<Raw: error::Error, NonZeroLength: error::Error> {
+    #[error("failed to decode inner node raw data: {0}")]
     Raw(Raw),
+    #[error("failed to decode inner node length: {0}")]
     NonZeroLength(NonZeroLength),
 }
 
@@ -883,19 +886,20 @@ impl<T, P: Ptr, D: Digest> Load for Inner<T, P, D>
 where T: Load
 {
     type Blob = Inner<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
-    fn load(blob: Self::Blob, zone: &Self::Zone) -> Self {
+    fn load_maybe_valid(blob: MaybeValid<&Self::Blob>, zone: &Self::Zone) -> MaybeValid<Self> {
+        let blob = blob.trust();
         let len = blob.len;
-        let raw = blob.into_raw_node();
-        let raw = Load::load(raw, zone);
-        unsafe { Self::from_raw_node(raw, len) }
+        let raw_ref = &*blob.raw;
+        let raw = Load::load(raw_ref, zone);
+        unsafe { Self::from_raw_node(raw, len) }.into()
     }
 }
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
+#[error("failed to decode inner dyn node: {0}")]
 #[doc(hidden)]
 pub struct DecodeInnerDynBytesError<Raw: error::Error>(Raw);
 
@@ -905,7 +909,7 @@ where T: 'static,
 {
     type DecodeBytesError = DecodeInnerDynBytesError<<raw::Node<T, P, D> as Blob>::DecodeBytesError>;
 
-    fn try_size(_len: Self::Metadata) -> Result<usize, !> {
+    fn try_size(_len: Self::Metadata) -> Result<usize, Infallible> {
         Ok(<raw::Node<T, P, D> as Blob>::SIZE)
     }
 
@@ -928,23 +932,24 @@ impl<T, P: Ptr, D: Digest> LoadRef for InnerDyn<T, P, D>
 where T: Load
 {
     type BlobDyn = InnerDyn<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
     fn load_owned_from_bytes(src: Bytes<'_, Self::BlobDyn>, zone: &Self::Zone)
         -> Result<MaybeValid<Self::Owned>, <Self::BlobDyn as BlobDyn>::DecodeBytesError>
     {
-        let blob = <Self::BlobDyn as BlobDyn>::decode_bytes(src)?;
-        let owned = Inner::<T, P, D>::load_maybe_valid(blob, zone).trust();
+        let blob = <Self::BlobDyn as BlobDyn>::decode_bytes(src)?.trust();
+        let owned = Inner::<T, P, D>::load(&blob, zone);
         Ok(MaybeValid::from(owned))
     }
 }
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
 #[doc(hidden)]
 pub enum DecodePairBytesError<Raw: error::Error, NonZeroLength: error::Error> {
+    #[error("failed to decode pair raw data: {0}")]
     Raw(Raw),
+    #[error("failed to decode pair length: {0}")]
     NonZeroLength(NonZeroLength),
 }
 
@@ -975,19 +980,20 @@ impl<T, P: Ptr, D: Digest> Load for Pair<T, P, D>
 where T: Load
 {
     type Blob = Pair<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
-    fn load(blob: Self::Blob, zone: &Self::Zone) -> Self {
+    fn load_maybe_valid(blob: MaybeValid<&Self::Blob>, zone: &Self::Zone) -> MaybeValid<Self> {
+        let blob = blob.trust();
         let len = blob.len;
-        let raw = blob.into_raw_pair();
-        let raw = Load::load(raw, zone);
-        unsafe { Self::from_raw_pair(raw, len) }
+        let raw_ref = &*blob.raw;
+        let raw = Load::load(raw_ref, zone);
+        unsafe { Self::from_raw_pair(raw, len) }.into()
     }
 }
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
+#[error("failed to decode pair dyn data: {0}")]
 #[doc(hidden)]
 pub struct DecodePairDynBytesError<Raw: error::Error>(Raw);
 
@@ -997,7 +1003,7 @@ where T: 'static,
 {
     type DecodeBytesError = DecodePairDynBytesError<<raw::Pair<T, P, D> as Blob>::DecodeBytesError>;
 
-    fn try_size(_len: Self::Metadata) -> Result<usize, !> {
+    fn try_size(_len: Self::Metadata) -> Result<usize, Infallible> {
         Ok(<raw::Pair<T, P, D> as Blob>::SIZE)
     }
 
@@ -1020,15 +1026,14 @@ impl<T, P: Ptr, D: Digest> LoadRef for PairDyn<T, P, D>
 where T: Load
 {
     type BlobDyn = PairDyn<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
     fn load_owned_from_bytes(src: Bytes<'_, Self::BlobDyn>, zone: &Self::Zone)
         -> Result<MaybeValid<Self::Owned>, <Self::BlobDyn as BlobDyn>::DecodeBytesError>
     {
-        let blob = <Self::BlobDyn as BlobDyn>::decode_bytes(src)?;
-
-        let owned = Pair::<T, P, D>::load_maybe_valid(blob, zone).trust();
+        let blob = <Self::BlobDyn as BlobDyn>::decode_bytes(src)?.trust();
+        let owned = Pair::<T, P, D>::load(&blob, zone);
         Ok(MaybeValid::from(owned))
     }
 }
@@ -1095,7 +1100,7 @@ impl<Q: PtrBlob, T: Save<Q>, P: Ptr, D: Digest> PairDynSavePoll<Q, T, P, D> {
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SaveRefPoll for PairDynSavePoll<Q, T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type SrcPtr = P::Clean;
     type DstPtr = Q;
@@ -1125,7 +1130,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SaveRefPoll for PeakTreeDynSavePoll<Q, T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type SrcPtr = P::Clean;
     type DstPtr = Q;
@@ -1157,7 +1162,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SaveRefPoll for InnerDynSavePoll<Q, T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type SrcPtr = P::Clean;
     type DstPtr = Q;
@@ -1201,7 +1206,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SaveRef<Q> for PeakTreeDyn<T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type DstBlob = PeakTreeDyn<T::DstBlob, Q, D>;
     type SaveRefPoll = PeakTreeDynSavePoll<Q, T, P, D>;
@@ -1217,7 +1222,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SaveRef<Q> for InnerDyn<T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type DstBlob = InnerDyn<T::DstBlob, Q, D>;
     type SaveRefPoll = InnerDynSavePoll<Q, T, P, D>;
@@ -1237,7 +1242,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SaveRef<Q> for PairDyn<T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type DstBlob = PairDyn<T::DstBlob, Q, D>;
     type SaveRefPoll = PairDynSavePoll<Q, T, P, D>;
@@ -1253,7 +1258,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SavePoll for PeakTreeSavePoll<Q, T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type SrcPtr = P::Clean;
     type DstPtr = Q;
@@ -1278,7 +1283,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> Save<Q> for PeakTree<T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type DstBlob = PeakTree<T::DstBlob, Q, D>;
     type SavePoll = PeakTreeSavePoll<Q, T, P, D>;
@@ -1414,25 +1419,6 @@ where T: fmt::Debug, P: fmt::Debug, D: fmt::Debug,
         self.fmt_debug_impl("PairDyn", f)
     }
 }
-
-/*
-// ----- commit impls ----------
-impl<T: Commit, P: Ptr, D: Digest> Commit for PeakTree<T, P, D> {
-    type Commitment = PeakTree<T::Commitment>;
-
-    fn to_commitment(&self) -> Self::Commitment {
-        todo!()
-    }
-}
-
-impl<T: Commit, P: Ptr, D: Digest> Commit for PeakTreeDyn<T, P, D> {
-    type Commitment = PeakTree<T::Commitment>;
-
-    fn to_commitment(&self) -> Self::Commitment {
-        todo!()
-    }
-}
-*/
 
 #[cfg(test)]
 mod tests {

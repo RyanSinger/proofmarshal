@@ -6,7 +6,7 @@ use std::fmt;
 use std::error;
 use std::mem::{self, ManuallyDrop};
 use std::ops::{Deref, DerefMut};
-use std::convert::TryFrom;
+use std::convert::{Infallible, TryFrom};
 use std::ptr;
 
 use thiserror::Error;
@@ -95,6 +95,7 @@ pub enum Kind<Leaf, Tip> {
 }
 
 impl<T, P: Ptr, D: Digest> PerfectTree<T, P, D> {
+    /// Joins two equal height trees into a single tree one level higher. Returns `Err` if the heights differ or maximum height is reached.
     pub fn try_join(left: PerfectTree<T, P, D>, right: PerfectTree<T, P, D>) -> Result<Self, (PerfectTree<T, P, D>, PerfectTree<T, P, D>)>
         where P: Default
     {
@@ -102,6 +103,7 @@ impl<T, P: Ptr, D: Digest> PerfectTree<T, P, D> {
         Ok(Self::from(tip))
     }
 
+    /// Creates a new single element tree (leaf).
     pub fn new_leaf(value: T) -> Self
         where P: Default
     {
@@ -129,6 +131,7 @@ impl<T, P: Ptr, D: Digest> From<Tip<T, P, D>> for PerfectTree<T, P, D> {
 }
 
 impl<T, P: Ptr, D: Digest> PerfectTree<T, P, D> {
+    /// Consumes this tree and returns either a `Leaf` or a `Tip`, depending on height.
     pub fn into_kind(self) -> Kind<Leaf<T, P, D>, Tip<T, P, D>> {
         let height = self.height();
         let node = self.into_raw_node();
@@ -147,6 +150,7 @@ impl<T, P: Ptr, D: Digest> PerfectTree<T, P, D>
 where T: Load,
       P::Zone: AsZone<T::Zone>,
 {
+    /// Consumes this tree and returns the owned item at the given index.
     pub fn into_get(self, idx: usize) -> Option<T>
         where P: Get
     {
@@ -191,14 +195,17 @@ where T: Load,
 }
 
 impl<T, P: Ptr, D: Digest> PerfectTreeDyn<T, P, D> {
+    /// Returns the height of this tree.
     pub fn height(&self) -> Height {
         self.height.to_height()
     }
 
+    /// Returns the number of items in this tree.
     pub fn len(&self) -> NonZeroLength {
         NonZeroLength::from_height(self.height())
     }
 
+    /// Returns the kind (leaf or tip) of this tree as borrowed references.
     pub fn kind(&self) -> Kind<&Leaf<T, P, D>, &TipDyn<T, P, D>> {
         if let Ok(height) = NonZeroHeight::try_from(self.height()) {
             let tip = unsafe { TipDyn::from_raw_node_ref(&self.raw, height) };
@@ -209,6 +216,7 @@ impl<T, P: Ptr, D: Digest> PerfectTreeDyn<T, P, D> {
         }
     }
 
+    /// Returns the kind (leaf or tip) of this tree as mutable references.
     pub fn kind_mut(&mut self) -> Kind<&mut Leaf<T, P, D>, &mut TipDyn<T, P, D>> {
         if let Ok(height) = NonZeroHeight::try_from(self.height()) {
             let tip = unsafe { TipDyn::from_raw_node_mut(&mut self.raw, height) };
@@ -219,24 +227,6 @@ impl<T, P: Ptr, D: Digest> PerfectTreeDyn<T, P, D> {
         }
     }
 
-    /*
-    pub fn node_digest(&self) -> Digest
-        where T: Commit
-    {
-        match self.kind() {
-            Kind::Leaf(leaf) => leaf.digest().cast(),
-            Kind::Tip(tip) => tip.pair_digest().cast(),
-        }
-    }
-
-    pub fn try_node_digest(&self) -> Option<Digest>
-    {
-        match self.kind() {
-            Kind::Leaf(leaf) => leaf.try_digest(),
-            Kind::Tip(tip) => tip.try_pair_digest(),
-        }
-    }
-    */
 }
 
 impl<T, P: Ptr, D: Digest> Tip<T, P, D> {
@@ -542,7 +532,7 @@ macro_rules! impl_pointee {
     ($t:ident, $meta_ty:ty) => {
         impl<T, P: Ptr, D: Digest> Pointee for $t<T, P, D> {
             type Metadata = $meta_ty;
-            type LayoutError = !;
+            type LayoutError = Infallible;
 
             fn metadata(ptr: *const Self) -> Self::Metadata {
                 unsafe {
@@ -613,8 +603,8 @@ macro_rules! impl_deref {
         impl<T, P: Ptr, D: Digest> IntoOwned for $u<T, P, D> {
             type Owned = $t<T, P, D>;
 
-            fn into_owned(self: RefOwn<'_, Self>) -> Self::Owned {
-                let this = RefOwn::leak(self);
+            fn into_owned(this: RefOwn<'_, Self>) -> Self::Owned {
+                let this = RefOwn::leak(this);
                 unsafe {
                     $t {
                         marker: PhantomData,
@@ -648,10 +638,11 @@ impl_deref!(Pair => PairDyn);
 // ------- hoard impls ----------
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
 #[doc(hidden)]
 pub enum DecodePerfectTreeBytesError<Raw: error::Error, Height: error::Error> {
+    #[error("failed to decode perfect tree raw node: {0}")]
     Raw(Raw),
+    #[error("failed to decode perfect tree height: {0}")]
     Height(Height),
 }
 
@@ -682,20 +673,21 @@ impl<T, P: Ptr, D: Digest> Load for PerfectTree<T, P, D>
 where T: Load
 {
     type Blob = PerfectTree<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
-    fn load(blob: Self::Blob, zone: &Self::Zone) -> Self {
+    fn load_maybe_valid(blob: MaybeValid<&Self::Blob>, zone: &Self::Zone) -> MaybeValid<Self> {
+        let blob = blob.trust();
         let height = blob.height;
-        let raw = blob.into_raw_node();
-        let raw = Load::load(raw, zone);
-        unsafe { Self::from_raw_node(raw, height) }
+        let raw_ref = &*blob.raw;
+        let raw = Load::load(raw_ref, zone);
+        unsafe { Self::from_raw_node(raw, height) }.into()
     }
 }
 
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
+#[error("failed to decode perfect tree dyn node: {0}")]
 #[doc(hidden)]
 pub struct DecodePerfectTreeDynBytesError<Raw: error::Error>(Raw);
 
@@ -705,7 +697,7 @@ where T: 'static,
 {
     type DecodeBytesError = DecodePerfectTreeDynBytesError<<raw::Node<T, P, D> as Blob>::DecodeBytesError>;
 
-    fn try_size(_height: Self::Metadata) -> Result<usize, !> {
+    fn try_size(_height: Self::Metadata) -> Result<usize, Infallible> {
         Ok(<raw::Node<T, P, D> as Blob>::SIZE)
     }
 
@@ -728,23 +720,24 @@ impl<T, P: Ptr, D: Digest> LoadRef for PerfectTreeDyn<T, P, D>
 where T: Load
 {
     type BlobDyn = PerfectTreeDyn<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
     fn load_owned_from_bytes(src: Bytes<'_, Self::BlobDyn>, zone: &Self::Zone)
         -> Result<MaybeValid<Self::Owned>, <Self::BlobDyn as BlobDyn>::DecodeBytesError>
     {
-        let blob = <Self::BlobDyn as BlobDyn>::decode_bytes(src)?;
-        let owned = PerfectTree::<T, P, D>::load_maybe_valid(blob, zone).trust();
+        let blob = <Self::BlobDyn as BlobDyn>::decode_bytes(src)?.trust();
+        let owned = PerfectTree::<T, P, D>::load(&blob, zone);
         Ok(MaybeValid::from(owned))
     }
 }
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
 #[doc(hidden)]
 pub enum DecodeTipBytesError<Raw: error::Error, Height: error::Error> {
+    #[error("failed to decode tip raw node: {0}")]
     Raw(Raw),
+    #[error("failed to decode tip height: {0}")]
     Height(Height),
 }
 
@@ -775,19 +768,20 @@ impl<T, P: Ptr, D: Digest> Load for Tip<T, P, D>
 where T: Load
 {
     type Blob = Tip<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
-    fn load(blob: Self::Blob, zone: &Self::Zone) -> Self {
+    fn load_maybe_valid(blob: MaybeValid<&Self::Blob>, zone: &Self::Zone) -> MaybeValid<Self> {
+        let blob = blob.trust();
         let height = blob.height;
-        let raw = blob.into_raw_node();
-        let raw = Load::load(raw, zone);
-        unsafe { Self::from_raw_node(raw, height) }
+        let raw_ref = &*blob.raw;
+        let raw = Load::load(raw_ref, zone);
+        unsafe { Self::from_raw_node(raw, height) }.into()
     }
 }
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
+#[error("failed to decode tip dyn node: {0}")]
 #[doc(hidden)]
 pub struct DecodeTipDynBytesError<Raw: error::Error>(Raw);
 
@@ -797,7 +791,7 @@ where T: 'static,
 {
     type DecodeBytesError = DecodeTipDynBytesError<<raw::Node<T, P, D> as Blob>::DecodeBytesError>;
 
-    fn try_size(_height: Self::Metadata) -> Result<usize, !> {
+    fn try_size(_height: Self::Metadata) -> Result<usize, Infallible> {
         Ok(<raw::Node<T, P, D> as Blob>::SIZE)
     }
 
@@ -820,23 +814,24 @@ impl<T, P: Ptr, D: Digest> LoadRef for TipDyn<T, P, D>
 where T: Load
 {
     type BlobDyn = TipDyn<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
     fn load_owned_from_bytes(src: Bytes<'_, Self::BlobDyn>, zone: &Self::Zone)
         -> Result<MaybeValid<Self::Owned>, <Self::BlobDyn as BlobDyn>::DecodeBytesError>
     {
-        let blob = <Self::BlobDyn as BlobDyn>::decode_bytes(src)?;
-        let owned = Tip::<T, P, D>::load_maybe_valid(blob, zone).trust();
+        let blob = <Self::BlobDyn as BlobDyn>::decode_bytes(src)?.trust();
+        let owned = Tip::<T, P, D>::load(&blob, zone);
         Ok(MaybeValid::from(owned))
     }
 }
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
 #[doc(hidden)]
 pub enum DecodePairBytesError<Raw: error::Error, Height: error::Error> {
+    #[error("failed to decode pair raw data: {0}")]
     Raw(Raw),
+    #[error("failed to decode pair height: {0}")]
     Height(Height),
 }
 
@@ -867,19 +862,20 @@ impl<T, P: Ptr, D: Digest> Load for Pair<T, P, D>
 where T: Load
 {
     type Blob = Pair<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
-    fn load(blob: Self::Blob, zone: &Self::Zone) -> Self {
+    fn load_maybe_valid(blob: MaybeValid<&Self::Blob>, zone: &Self::Zone) -> MaybeValid<Self> {
+        let blob = blob.trust();
         let height = blob.height;
-        let raw = blob.into_raw_pair();
-        let raw = Load::load(raw, zone);
-        unsafe { Self::from_raw_pair(raw, height) }
+        let raw_ref = &*blob.raw;
+        let raw = Load::load(raw_ref, zone);
+        unsafe { Self::from_raw_pair(raw, height) }.into()
     }
 }
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
+#[error("failed to decode pair dyn data: {0}")]
 #[doc(hidden)]
 pub struct DecodePairDynBytesError<Raw: error::Error>(Raw);
 
@@ -889,7 +885,7 @@ where T: 'static,
 {
     type DecodeBytesError = DecodePairDynBytesError<<raw::Pair<T, P, D> as Blob>::DecodeBytesError>;
 
-    fn try_size(_height: Self::Metadata) -> Result<usize, !> {
+    fn try_size(_height: Self::Metadata) -> Result<usize, Infallible> {
         Ok(<raw::Pair<T, P, D> as Blob>::SIZE)
     }
 
@@ -912,15 +908,14 @@ impl<T, P: Ptr, D: Digest> LoadRef for PairDyn<T, P, D>
 where T: Load
 {
     type BlobDyn = PairDyn<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
     fn load_owned_from_bytes(src: Bytes<'_, Self::BlobDyn>, zone: &Self::Zone)
         -> Result<MaybeValid<Self::Owned>, <Self::BlobDyn as BlobDyn>::DecodeBytesError>
     {
-        let blob = <Self::BlobDyn as BlobDyn>::decode_bytes(src)?;
-
-        let owned = Pair::<T, P, D>::load_maybe_valid(blob, zone).trust();
+        let blob = <Self::BlobDyn as BlobDyn>::decode_bytes(src)?.trust();
+        let owned = Pair::<T, P, D>::load(&blob, zone);
         Ok(MaybeValid::from(owned))
     }
 }
@@ -1107,55 +1102,6 @@ impl_commit_for_sized! {
     PerfectTree,
 }
 
-/*
-impl<T, P: Ptr, D: Digest> Commit for TipDyn<T, P, D>
-where T: Commit,
-{
-    const VERBATIM_LEN: usize = Digest::<!>::LEN + 1;
-    type Committed = Tip<T::Committed>;
-
-    fn encode_verbatim(&self, dst: &mut impl WriteVerbatim) {
-        dst.write(&self.pair_digest().as_bytes());
-        dst.write(&self.height());
-    }
-}
-
-impl<T, P: Ptr, D: Digest> Commit for Tip<T, P, D>
-where T: Commit,
-{
-    const VERBATIM_LEN: usize = Digest::<!>::LEN + 1;
-    type Committed = Tip<T::Committed>;
-
-    fn encode_verbatim(&self, dst: &mut impl WriteVerbatim) {
-        self.deref().encode_verbatim(dst)
-    }
-}
-
-impl<T, P: Ptr, D: Digest> Commit for PairDyn<T, P, D>
-where T: Commit,
-{
-    const VERBATIM_LEN: usize = (Digest::<!>::LEN * 2) + 1;
-    type Committed = Pair<T::Committed>;
-
-    fn encode_verbatim(&self, dst: &mut impl WriteVerbatim) {
-        dst.write(&self.left().node_digest().as_bytes());
-        dst.write(&self.right().node_digest().as_bytes());
-        dst.write(&self.height());
-    }
-}
-
-impl<T, P: Ptr, D: Digest> Commit for Pair<T, P, D>
-where T: Commit,
-{
-    const VERBATIM_LEN: usize = Digest::<!>::LEN + 1;
-    type Committed = Pair<T::Committed>;
-
-    fn encode_verbatim(&self, dst: &mut impl WriteVerbatim) {
-        self.deref().encode_verbatim(dst)
-    }
-}
-*/
-
 // --------- save impls ------------
 
 #[doc(hidden)]
@@ -1219,7 +1165,7 @@ impl<Q: PtrBlob, T: Save<Q>, P: Ptr, D: Digest> PairDynSavePoll<Q, T, P, D> {
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SaveRefPoll for PairDynSavePoll<Q, T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type SrcPtr = P::Clean;
     type DstPtr = Q;
@@ -1247,7 +1193,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SaveRefPoll for PerfectTreeDynSavePoll<Q, T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type SrcPtr = P::Clean;
     type DstPtr = Q;
@@ -1279,7 +1225,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SaveRefPoll for TipDynSavePoll<Q, T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type SrcPtr = P::Clean;
     type DstPtr = Q;
@@ -1323,7 +1269,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SaveRef<Q> for PerfectTreeDyn<T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type DstBlob = PerfectTreeDyn<T::DstBlob, Q, D>;
     type SaveRefPoll = PerfectTreeDynSavePoll<Q, T, P, D>;
@@ -1339,7 +1285,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SaveRef<Q> for TipDyn<T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type DstBlob = TipDyn<T::DstBlob, Q, D>;
     type SaveRefPoll = TipDynSavePoll<Q, T, P, D>;
@@ -1359,7 +1305,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SaveRef<Q> for PairDyn<T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type DstBlob = PairDyn<T::DstBlob, Q, D>;
     type SaveRefPoll = PairDynSavePoll<Q, T, P, D>;
@@ -1375,7 +1321,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> SavePoll for PerfectTreeSavePoll<Q, T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type SrcPtr = P::Clean;
     type DstPtr = Q;
@@ -1400,7 +1346,7 @@ where T: Commit + Save<Q>,
 impl<Q: PtrBlob, T, P: Ptr, D: Digest> Save<Q> for PerfectTree<T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type DstBlob = PerfectTree<T::DstBlob, Q, D>;
     type SavePoll = PerfectTreeSavePoll<Q, T, P, D>;
@@ -1417,10 +1363,11 @@ mod tests {
     use super::*;
 
     use hoard::{
+        bag::Bag,
         ptr::{
             Heap,
             key::{
-                Map,
+                Key, Map,
                 offset::OffsetSaver,
             },
         },
@@ -1465,17 +1412,116 @@ mod tests {
     }
 
     #[test]
-    fn test_commit() {
-        /*
-        let n = 0u8;
-        let _d_n = n.commit();
+    fn perfecttree_single_leaf_height_zero() {
+        let tree = PerfectTree::<u32, Heap>::new_leaf(42u32);
+        assert_eq!(tree.height(), Height::ZERO);
+        assert_eq!(usize::from(tree.len()), 1);
+    }
 
-        let leaf0 = PerfectTree::new_leaf_in(0u8, Heap);
-        let leaf1 = PerfectTree::new_leaf_in(1u8, Heap);
-        let tree0 = PerfectTree::try_join(leaf0, leaf1).unwrap();
+    #[test]
+    fn perfecttree_join_two_leaves_height_one() {
+        let left = PerfectTree::<u32, Heap>::new_leaf(10u32);
+        let right = PerfectTree::<u32, Heap>::new_leaf(20u32);
+        let tree = PerfectTree::try_join(left, right).unwrap();
+        assert_eq!(tree.height(), Height::try_from(1u8).unwrap());
+        assert_eq!(usize::from(tree.len()), 2);
+    }
 
-        let _ = tree0.commit();
-        let _ = tree0.to_verbatim();
-        */
+    #[test]
+    fn perfecttree_four_items_height_two() {
+        let a = PerfectTree::<u8, Heap>::new_leaf(1);
+        let b = PerfectTree::<u8, Heap>::new_leaf(2);
+        let c = PerfectTree::<u8, Heap>::new_leaf(3);
+        let d = PerfectTree::<u8, Heap>::new_leaf(4);
+        let left = PerfectTree::try_join(a, b).unwrap();
+        let right = PerfectTree::try_join(c, d).unwrap();
+        let tree = PerfectTree::try_join(left, right).unwrap();
+        assert_eq!(tree.height(), Height::try_from(2u8).unwrap());
+        assert_eq!(usize::from(tree.len()), 4);
+    }
+
+    #[test]
+    fn perfecttree_get_all_four_items() {
+        let a = PerfectTree::<u8, Heap>::new_leaf(10);
+        let b = PerfectTree::<u8, Heap>::new_leaf(20);
+        let c = PerfectTree::<u8, Heap>::new_leaf(30);
+        let d = PerfectTree::<u8, Heap>::new_leaf(40);
+        let left = PerfectTree::try_join(a, b).unwrap();
+        let right = PerfectTree::try_join(c, d).unwrap();
+        let tree = PerfectTree::try_join(left, right).unwrap();
+
+        assert_eq!(tree.get(0).unwrap(), &10);
+        assert_eq!(tree.get(1).unwrap(), &20);
+        assert_eq!(tree.get(2).unwrap(), &30);
+        assert_eq!(tree.get(3).unwrap(), &40);
+        assert_eq!(tree.get(4), None);
+    }
+
+    #[test]
+    fn perfecttree_into_get_single_leaf() {
+        let tree = PerfectTree::<u32, Heap>::new_leaf(77u32);
+        let val = tree.into_get(0).unwrap();
+        assert_eq!(val, 77u32);
+    }
+
+    #[test]
+    fn perfecttree_into_get_oob_returns_none() {
+        let tree = PerfectTree::<u32, Heap>::new_leaf(1u32);
+        assert!(tree.into_get(1).is_none());
+    }
+
+    #[test]
+    fn perfecttree_join_mismatched_heights_panics() {
+        let leaf = PerfectTree::<u8, Heap>::new_leaf(1);
+        let a = PerfectTree::<u8, Heap>::new_leaf(2);
+        let b = PerfectTree::<u8, Heap>::new_leaf(3);
+        let pair = PerfectTree::try_join(a, b).unwrap();
+
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            PerfectTree::try_join(leaf, pair)
+        }));
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn perfecttree_save_and_load_roundtrip() {
+        let a = PerfectTree::<u8, Heap>::new_leaf(100);
+        let b = PerfectTree::<u8, Heap>::new_leaf(200);
+        let tree = PerfectTree::try_join(a, b).unwrap();
+
+        let saver = OffsetSaver::new(&[][..]);
+        let (offset, buf) = saver.try_save(&tree).unwrap();
+
+        let map: &[u8] = &buf;
+        let key = Key::<[u8]>::from_blob(offset, &map);
+        let bag: Bag<PerfectTree<u8, Key<[u8]>>, _> = unsafe { Bag::from_raw_parts(key, ()) };
+        let loaded = bag.get();
+        assert_eq!(loaded.get(0).unwrap(), &100);
+        assert_eq!(loaded.get(1).unwrap(), &200);
+    }
+
+    #[test]
+    fn perfecttree_into_kind_leaf() {
+        let tree = PerfectTree::<u8, Heap>::new_leaf(5);
+        match tree.into_kind() {
+            Kind::Leaf(leaf) => assert_eq!(*leaf.get(), 5),
+            Kind::Tip(_) => panic!("expected leaf, got tip"),
+        }
+    }
+
+    #[test]
+    fn perfecttree_into_kind_tip() {
+        let a = PerfectTree::<u8, Heap>::new_leaf(1);
+        let b = PerfectTree::<u8, Heap>::new_leaf(2);
+        let tree = PerfectTree::try_join(a, b).unwrap();
+        match tree.into_kind() {
+            Kind::Leaf(_) => panic!("expected tip, got leaf"),
+            Kind::Tip(tip) => {
+                let pair = tip.into_get_pair();
+                let (left, right) = pair.into_split();
+                assert_eq!(left.into_get(0).unwrap(), 1);
+                assert_eq!(right.into_get(0).unwrap(), 2);
+            }
+        }
     }
 }

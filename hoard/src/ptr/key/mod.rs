@@ -1,3 +1,4 @@
+use std::convert::Infallible;
 use std::error;
 use std::mem::ManuallyDrop;
 
@@ -9,6 +10,11 @@ pub use self::offset::Offset;
 pub mod map;
 pub use self::map::Map;
 
+/// A clean (read only) pointer that references data in a `Map` by key.
+///
+/// `Key` combines a lookup key with a reference to the map that holds the data.
+/// It implements `PtrClean`, meaning it requires no deallocation.
+/// Use it to load data from byte slices, files, or other map implementations.
 #[derive(Debug)]
 pub struct Key<'a, M: ?Sized, K = <M as Map>::Key> {
     key: K,
@@ -22,9 +28,9 @@ impl<'a, M: ?Sized, K: Copy> Clone for Key<'a, M, K> {
 }
 impl<'a, M: ?Sized, K: Copy> Copy for Key<'a, M, K> {}
 
-impl<'a, M: ?Sized, K> From<!> for Key<'a, M, K> {
-    fn from(never: !) -> Self {
-        never
+impl<'a, M: ?Sized, K> From<Infallible> for Key<'a, M, K> {
+    fn from(never: Infallible) -> Self {
+        match never {}
     }
 }
 
@@ -100,15 +106,22 @@ impl<'a, M: ?Sized + Map> Get for Key<'a, M> {
     }
 }
 
+/// A mutable pointer that holds either a `Key` (clean, read only) or a `Heap` (dirty, writable).
+///
+/// `KeyMut` implements copy on write semantics. Data starts as a `Key` referencing
+/// external storage. On the first mutable access, the data is loaded into a `Heap`
+/// allocation. Subsequent reads and writes use the heap copy.
 #[derive(Debug)]
 pub enum KeyMut<'a, M: ?Sized, K = <M as Map>::Key> {
+    /// Clean state: data is in the map.
     Key(Key<'a, M, K>),
+    /// Dirty state: data has been copied to the heap.
     Heap(Heap),
 }
 
-impl<M: ?Sized, K> From<!> for KeyMut<'_, M, K> {
-    fn from(never: !) -> Self {
-        never
+impl<M: ?Sized, K> From<Infallible> for KeyMut<'_, M, K> {
+    fn from(never: Infallible) -> Self {
+        match never {}
     }
 }
 
@@ -143,14 +156,14 @@ impl<'a, M: ?Sized + Map> Ptr for KeyMut<'a, M> {
     unsafe fn try_get_dirty<T: ?Sized + Pointee>(&self, metadata: T::Metadata) -> Result<MaybeValid<&T>, Self::Clean> {
         match self {
             KeyMut::Key(key) => Err(*key),
-            KeyMut::Heap(ptr) => Ok(ptr.try_get_dirty::<T>(metadata).into_ok()),
+            KeyMut::Heap(ptr) => Ok(ptr.try_get_dirty::<T>(metadata).unwrap()),
         }
     }
 
     unsafe fn try_get_dirty_mut<T: ?Sized + Pointee>(&mut self, metadata: T::Metadata) -> Result<MaybeValid<&mut T>, Self::Clean> {
         match self {
             KeyMut::Key(key) => Err(*key),
-            KeyMut::Heap(ptr) => Ok(ptr.try_get_dirty_mut::<T>(metadata).into_ok()),
+            KeyMut::Heap(ptr) => Ok(ptr.try_get_dirty_mut::<T>(metadata).unwrap()),
         }
     }
 
@@ -178,7 +191,7 @@ impl<'a, M: ?Sized + Map> TryGet for KeyMut<'a, M> {
     {
         match self {
             KeyMut::Key(key) => key.try_get::<T>(metadata),
-            KeyMut::Heap(ptr) => Ok(ptr.try_get_dirty::<T>(metadata).into_ok().into()),
+            KeyMut::Heap(ptr) => Ok(ptr.try_get_dirty::<T>(metadata).unwrap().into()),
         }
     }
 
@@ -189,7 +202,7 @@ impl<'a, M: ?Sized + Map> TryGet for KeyMut<'a, M> {
     {
         match self {
             KeyMut::Key(key) => key.try_take_then(metadata, f),
-            KeyMut::Heap(ptr) => Ok(ptr.try_take_dirty_then(metadata, f).into_ok()),
+            KeyMut::Heap(ptr) => Ok(ptr.try_take_dirty_then(metadata, f).unwrap()),
         }
     }
 }
@@ -234,7 +247,7 @@ impl<'a, M: ?Sized + Map> TryGetMut for KeyMut<'a, M> {
               Self::Zone: AsZone<T::Zone>,
     {
         match *self {
-            KeyMut::Heap(ref mut ptr) => Ok(ptr.try_get_dirty_mut::<T>(metadata).into_ok()),
+            KeyMut::Heap(ref mut ptr) => Ok(ptr.try_get_dirty_mut::<T>(metadata).unwrap()),
             KeyMut::Key(key) => self.try_make_dirty::<T>(key, metadata),
         }
     }
@@ -277,5 +290,56 @@ mod test {
     fn keymut() {
         let bag: Bag<u8, KeyMut<[u8]>> = KeyMut::alloc(42u8);
         dbg!(bag.get());
+    }
+
+    #[test]
+    fn key_offset_u16_access() {
+        // Store a u16 in a byte slice and retrieve it via Key
+        let map: &[u8] = &[0x34, 0x12]; // little endian 0x1234
+        let key = Key::from_blob(Offset::new(0), &map);
+        let r = unsafe { key.try_get::<u16>(()).unwrap().trust() };
+        assert_eq!(r, &0x1234u16);
+    }
+
+    #[test]
+    fn key_offset_nonzero_start() {
+        // Access data at a non-zero offset in the map
+        let map: &[u8] = &[0xFF, 0xFF, 0x42];
+        let key = Key::from_blob(Offset::new(2), &map);
+        let r = unsafe { key.try_get::<u8>(()).unwrap().trust() };
+        assert_eq!(r, &0x42u8);
+    }
+
+    #[test]
+    fn key_offset_out_of_bounds_errors() {
+        let map: &[u8] = &[0x01, 0x02];
+        let key = Key::from_blob(Offset::new(10), &map);
+        let err = unsafe { key.try_get::<u8>(()) };
+        assert!(err.is_err());
+    }
+
+    #[test]
+    fn key_offset_u32_at_offset() {
+        let map: &[u8] = &[0x00, 0x00, 0x78, 0x56, 0x34, 0x12];
+        let key = Key::from_blob(Offset::new(2), &map);
+        let r = unsafe { key.try_get::<u32>(()).unwrap().trust() };
+        assert_eq!(r, &0x12345678u32);
+    }
+
+    #[test]
+    fn keymut_alloc_and_get() {
+        let bag: Bag<u32, KeyMut<[u8]>> = KeyMut::alloc(12345u32);
+        let value = bag.try_get_dirty().ok().unwrap();
+        assert_eq!(*value, 12345u32);
+    }
+
+    #[test]
+    fn keymut_alloc_get_mut() {
+        let mut bag: Bag<u32, KeyMut<[u8]>> = KeyMut::alloc(10u32);
+        {
+            let val = bag.try_get_dirty_mut().ok().unwrap();
+            *val = 20;
+        }
+        assert_eq!(*bag.try_get_dirty().ok().unwrap(), 20u32);
     }
 }

@@ -53,6 +53,7 @@ impl<T: Commit, P: Ptr, D: Digest> Commit for Leaf<T, P, D> {
 }
 
 impl<T, P: Ptr, D: Digest> Leaf<T, P, D> {
+    /// Creates a new leaf node containing the given value.
     pub fn new(value: T) -> Self
         where P: Default,
     {
@@ -61,6 +62,7 @@ impl<T, P: Ptr, D: Digest> Leaf<T, P, D> {
 }
 
 impl<T, P: Ptr, D: Digest> Leaf<T, P, D> {
+    /// Creates a leaf from a pre-existing bag with an optional cached digest.
     pub fn new_unchecked(digest: Option<D>, bag: Bag<T, P>) -> Self {
         let (ptr, ()) = bag.into_raw_parts();
         let raw = raw::Node::new(digest, ptr);
@@ -84,6 +86,7 @@ impl<T, P: Ptr, D: Digest> Leaf<T, P, D> {
         &mut *(raw as *mut _ as *mut _)
     }
 
+    /// Consumes this leaf, returning the underlying raw node.
     pub fn into_raw(self) -> raw::Node<T, P, D> {
         let this = ManuallyDrop::new(self);
         unsafe {
@@ -121,6 +124,7 @@ impl<T, P: Ptr, D: Digest> Leaf<T, P, D>
 where T: Load,
       P::Zone: AsZone<T::Zone>,
 {
+    /// Returns a reference to the leaf's value, loading from the zone if necessary.
     pub fn get(&self) -> Ref<T>
         where P: Get
     {
@@ -130,6 +134,7 @@ where T: Load,
         }
     }
 
+    /// Returns a mutable reference to the leaf's value, invalidating the cached digest.
     pub fn get_mut(&mut self) -> &mut T
         where P: GetMut
     {
@@ -139,6 +144,7 @@ where T: Load,
         }
     }
 
+    /// Consumes this leaf and returns the owned value.
     pub fn take(self) -> T
         where P: Get
     {
@@ -151,6 +157,7 @@ where T: Load,
 }
 
 impl<T, P: Ptr, D: Digest> Leaf<T, P, D> {
+    /// Tries to get a reference to the in memory (dirty) data.
     pub fn try_get_dirty(&self) -> Result<&T, P::Clean> {
         unsafe {
             self.raw.try_get_dirty(())
@@ -170,23 +177,10 @@ where T: fmt::Debug, P: fmt::Debug, D: fmt::Debug,
     }
 }
 
-/*
-impl<T, P: Ptr> Commit for Leaf<T, P>
-where T: Commit
-{
-    const VERBATIM_LEN: usize = Digest::<!>::LEN;
-    type Committed = T::Committed;
-
-    fn encode_verbatim(&self, dst: &mut impl WriteVerbatim) {
-        dst.write(&self.digest().as_bytes())
-    }
-}
-*/
-
 // ---- hoard impls ------
 
 #[derive(Debug, Error)]
-#[error("FIXME")]
+#[error("failed to decode leaf node: {0}")]
 #[doc(hidden)]
 pub struct DecodeLeafBytesError<Raw: error::Error>(Raw);
 
@@ -217,15 +211,17 @@ impl<T, P: Ptr, D: Digest> Load for Leaf<T, P, D>
 where T: Load,
 {
     type Blob = Leaf<T::Blob, P::Blob, D>;
-    type Ptr = P;
+    type PtrClean = P::Clean;
     type Zone = P::Zone;
 
-    fn load(blob: Self::Blob, zone: &Self::Zone) -> Self {
-        let raw = raw::Node::load(blob.into_raw(), zone);
+    fn load_maybe_valid(blob: MaybeValid<&Self::Blob>, zone: &Self::Zone) -> MaybeValid<Self> {
+        let blob = blob.trust();
+        let raw_ref = &*blob.raw;
+        let raw = Load::load(raw_ref, zone);
 
         unsafe {
             Self::from_raw(raw)
-        }
+        }.into()
     }
 }
 
@@ -234,7 +230,7 @@ where T: Load,
 impl<Q: PtrBlob, T: Save<Q>, P: Ptr, D: Digest> Save<Q> for Leaf<T, P, D>
 where T: Commit + Save<Q>,
       P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type DstBlob = Leaf<T::DstBlob, Q, D>;
     type SavePoll = LeafSavePoll<Q, T, P, D>;
@@ -276,7 +272,7 @@ impl<Q: PtrBlob, T: Save<Q>, P: Ptr, D: Digest> LeafSavePoll<Q, T, P, D> {
 
 impl<Q: PtrBlob, T: Save<Q>, P: Ptr, D: Digest> SavePoll for LeafSavePoll<Q, T, P, D>
 where P::Zone: AsZone<T::Zone>,
-      P::Clean: From<<T::Ptr as Ptr>::Clean>,
+      P::Clean: From<T::PtrClean>,
 {
     type SrcPtr = P::Clean;
     type DstPtr = Q;
@@ -312,10 +308,11 @@ mod tests {
     use super::*;
 
     use hoard::{
+        bag::Bag,
         ptr::{
             Heap,
             key::{
-                Map,
+                Key, Map,
                 offset::OffsetSaver,
             },
         },
@@ -365,5 +362,63 @@ mod tests {
         let leaf_hash_commit = HashCommit::<Leaf<u8>>::new(&leaf_n);
 
         assert_eq!(n_hash_commit.digest(), leaf_hash_commit.digest())
+    }
+
+    #[test]
+    fn leaf_get_returns_correct_value() {
+        let leaf = Leaf::<u32, Heap>::new(999u32);
+        let val = leaf.get();
+        assert_eq!(*val, 999u32);
+    }
+
+    #[test]
+    fn leaf_take_returns_owned_value() {
+        let leaf = Leaf::<u16, Heap>::new(1234u16);
+        let taken = leaf.take();
+        assert_eq!(taken, 1234u16);
+    }
+
+    #[test]
+    fn leaf_commit_deterministic() {
+        let leaf_a = Leaf::<u32, Heap>::new(42u32);
+        let leaf_b = Leaf::<u32, Heap>::new(42u32);
+        let commit_a = HashCommit::<Leaf<u32>>::new(&leaf_a);
+        let commit_b = HashCommit::<Leaf<u32>>::new(&leaf_b);
+        assert_eq!(commit_a.digest(), commit_b.digest());
+    }
+
+    #[test]
+    fn leaf_commit_differs_for_different_values() {
+        let leaf_a = Leaf::<u32, Heap>::new(1u32);
+        let leaf_b = Leaf::<u32, Heap>::new(2u32);
+        let commit_a = HashCommit::<Leaf<u32>>::new(&leaf_a);
+        let commit_b = HashCommit::<Leaf<u32>>::new(&leaf_b);
+        assert_ne!(commit_a.digest(), commit_b.digest());
+    }
+
+    #[test]
+    fn leaf_get_mut_and_re_commit() {
+        let mut leaf = Leaf::<u8, Heap>::new(10u8);
+        let commit_before = leaf.value_commit();
+
+        *leaf.get_mut() = 20;
+        let commit_after = leaf.value_commit();
+
+        assert_ne!(commit_before.digest(), commit_after.digest());
+        assert_eq!(*leaf.get(), 20u8);
+    }
+
+    #[test]
+    fn leaf_save_roundtrip() {
+        let leaf = Leaf::<u32, Heap>::new(0xCAFEu32);
+        let saver = OffsetSaver::new(&[][..]);
+        let (offset, buf) = saver.try_save(&leaf).unwrap();
+
+        // Verify we can load it back via Key
+        let map: &[u8] = &buf;
+        let key = Key::<[u8]>::from_blob(offset, &map);
+        let bag: Bag<Leaf<u32, Key<[u8]>>, _> = unsafe { Bag::from_raw_parts(key, ()) };
+        let loaded_leaf = bag.get();
+        assert_eq!(*loaded_leaf.get(), 0xCAFEu32);
     }
 }

@@ -1,0 +1,1 @@
+Make proofmarshal more useful and easier to maintain as a public library. The framework enables building authenticated (Merkle) data structures with zone-abstracted serialization. The target use case is audit trails for sensitive applications, anchored in a chain of single-use seals (sealchain) using Bitcoin UTXOs. Anyone should be able to pick this up and use it.

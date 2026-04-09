@@ -1,44 +1,51 @@
+use std::convert::Infallible;
 use std::error::Error;
 
 use thiserror::Error;
 
 use super::*;
 
+/// Errors that can occur when decoding a tuple from bytes, parameterized by each element's error type.
 #[derive(Debug, Error, PartialEq, Eq)]
-#[error("FIXME")]
 pub enum DecodeTupleBytesError<
     T0: Error,
-    T1: Error = !,
-    T2: Error = !,
-    T3: Error = !,
-    T4: Error = !,
-    T5: Error = !,
-    T6: Error = !,
-    T7: Error = !,
-    T8: Error = !,
-    T9: Error = !,
-    T10: Error = !,
-    T11: Error = !,
+    T1: Error = Infallible,
+    T2: Error = Infallible,
+    T3: Error = Infallible,
+    T4: Error = Infallible,
+    T5: Error = Infallible,
+    T6: Error = Infallible,
+    T7: Error = Infallible,
+    T8: Error = Infallible,
+    T9: Error = Infallible,
+    T10: Error = Infallible,
+    T11: Error = Infallible,
 > {
+    #[error("failed to decode tuple element 0")]
     T0(T0),
+    #[error("failed to decode tuple element 1")]
     T1(T1),
+    #[error("failed to decode tuple element 2")]
     T2(T2),
+    #[error("failed to decode tuple element 3")]
     T3(T3),
+    #[error("failed to decode tuple element 4")]
     T4(T4),
+    #[error("failed to decode tuple element 5")]
     T5(T5),
+    #[error("failed to decode tuple element 6")]
     T6(T6),
+    #[error("failed to decode tuple element 7")]
     T7(T7),
+    #[error("failed to decode tuple element 8")]
     T8(T8),
+    #[error("failed to decode tuple element 9")]
     T9(T9),
+    #[error("failed to decode tuple element 10")]
     T10(T10),
+    #[error("failed to decode tuple element 11")]
     T11(T11),
 }
-
-/*
-macro_rules! peel {
-    ($name:ident, $( $rest_name:ident,)* ) => (tuple! { $( $rest_name, )* })
-}
-*/
 
 macro_rules! impl_tuple {
     ( $($name:ident,)+ ) => {

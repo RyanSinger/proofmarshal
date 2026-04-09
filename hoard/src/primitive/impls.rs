@@ -2,13 +2,13 @@ use super::*;
 
 use thiserror::Error;
 
-use std::convert::TryFrom;
+use std::convert::{Infallible, TryFrom};
 use std::mem;
 use std::num;
 
-impl Primitive for ! {
+impl Primitive for Infallible {
     const BLOB_SIZE: usize = 0;
-    type DecodeBytesError = !;
+    type DecodeBytesError = Infallible;
 
     #[inline(always)]
     fn encode_blob_bytes<'a>(&self, _: BytesUninit<'a, Self>) -> Bytes<'a, Self> {
@@ -23,7 +23,7 @@ impl Primitive for ! {
 
 impl Primitive for () {
     const BLOB_SIZE: usize = 0;
-    type DecodeBytesError = !;
+    type DecodeBytesError = Infallible;
 
     #[inline(always)]
     fn encode_blob_bytes<'a>(&self, dst: BytesUninit<'a, Self>) -> Bytes<'a, Self> {
@@ -36,9 +36,10 @@ impl Primitive for () {
     }
 }
 
+/// Error returned when a byte value other than 0 or 1 is decoded as a `bool`.
 #[derive(Error, Debug, PartialEq, Eq)]
 #[non_exhaustive]
-#[error("FIXME")]
+#[error("invalid boolean byte value (expected 0 or 1)")]
 pub struct DecodeBoolError;
 
 impl Primitive for bool {
@@ -64,7 +65,7 @@ macro_rules! impl_ints {
     ($($t:ty,)+) => {$(
         impl Primitive for $t {
             const BLOB_SIZE: usize = mem::size_of::<$t>();
-            type DecodeBytesError = !;
+            type DecodeBytesError = Infallible;
 
             #[inline(always)]
             fn encode_blob_bytes<'a>(&self, dst: BytesUninit<'a, Self>) -> Bytes<'a, Self> {
@@ -88,9 +89,10 @@ impl_ints! {
     i8, i16, i32, i64, i128,
 }
 
+/// Error returned when a `NonZero*` integer type is decoded from a zero value.
 #[derive(Error, Debug)]
 #[non_exhaustive]
-#[error("FIXME")]
+#[error("non-zero integer decoded as zero")]
 pub struct DecodeNonZeroIntError;
 
 macro_rules! impl_nonzero_ints {
@@ -117,4 +119,58 @@ macro_rules! impl_nonzero_ints {
 impl_nonzero_ints! {
     u8 => num::NonZeroU8, u16 => num::NonZeroU16, u32 => num::NonZeroU32, u64 => num::NonZeroU64, u128 => num::NonZeroU128,
     i8 => num::NonZeroI8, i16 => num::NonZeroI16, i32 => num::NonZeroI32, i64 => num::NonZeroI64, i128 => num::NonZeroI128,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::blob::Blob;
+
+    macro_rules! test_blob_round_trip {
+        ($name:ident, $t:ty, $val:expr) => {
+            #[test]
+            fn $name() {
+                let original: $t = $val;
+                let bytes = original.to_blob_bytes();
+                assert_eq!(bytes.len(), <$t as Blob>::SIZE);
+                let dst = crate::blob::Bytes::try_from(bytes.as_slice()).unwrap();
+                let decoded = <$t as Blob>::decode_bytes(dst).unwrap().trust();
+                assert_eq!(original, decoded);
+            }
+        };
+    }
+
+    test_blob_round_trip!(blob_round_trip_u8, u8, 0x42);
+    test_blob_round_trip!(blob_round_trip_u16, u16, 0x1234);
+    test_blob_round_trip!(blob_round_trip_u32, u32, 0xDEAD_BEEF);
+    test_blob_round_trip!(blob_round_trip_u64, u64, 0x0102_0304_0506_0708);
+    test_blob_round_trip!(blob_round_trip_i8, i8, -42);
+    test_blob_round_trip!(blob_round_trip_i16, i16, -1234);
+    test_blob_round_trip!(blob_round_trip_i32, i32, -99999);
+    test_blob_round_trip!(blob_round_trip_i64, i64, -1);
+    test_blob_round_trip!(blob_round_trip_bool_true, bool, true);
+    test_blob_round_trip!(blob_round_trip_bool_false, bool, false);
+    test_blob_round_trip!(blob_round_trip_unit, (), ());
+
+    #[test]
+    fn blob_u16_little_endian() {
+        let val: u16 = 0x1234;
+        let bytes = val.to_blob_bytes();
+        assert_eq!(bytes, vec![0x34, 0x12]);
+    }
+
+    #[test]
+    fn blob_u32_little_endian() {
+        let val: u32 = 0xDEAD_BEEF;
+        let bytes = val.to_blob_bytes();
+        assert_eq!(bytes, vec![0xEF, 0xBE, 0xAD, 0xDE]);
+    }
+
+    #[test]
+    fn decode_bool_invalid() {
+        let bytes = vec![2u8];
+        let dst = crate::blob::Bytes::try_from(bytes.as_slice()).unwrap();
+        let result = <bool as Blob>::decode_bytes(dst);
+        assert!(result.is_err());
+    }
 }

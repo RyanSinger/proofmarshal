@@ -4,8 +4,7 @@
 //! compilers layout of values in memory: each (sized) type serializes to a fixed size byte array,
 //! with structs simply concatenating together every field.
 
-use std::convert::TryFrom;
-use std::marker::PhantomData;
+use std::convert::{Infallible, TryFrom};
 
 pub mod bytes;
 pub use self::bytes::{Bytes, BytesUninit, ValidBytes};
@@ -19,24 +18,17 @@ pub use crate::validate::MaybeValid;
 
 /// A sized type with a fixed-size binary serialization.
 pub trait Blob : 'static + Sized {
+    /// The fixed size (in bytes) of the serialized form.
     const SIZE: usize;
+    /// The error type returned when decoding fails.
     type DecodeBytesError : 'static + std::error::Error + Send;
 
+    /// Encodes this value into the provided uninitialized byte buffer.
     fn encode_bytes<'a>(&self, dst: BytesUninit<'a, Self>) -> Bytes<'a, Self>;
+    /// Decodes a value from a byte buffer, returning `MaybeValid` to indicate the result has not been validated.
     fn decode_bytes(blob: Bytes<'_, Self>) -> Result<MaybeValid<Self>, Self::DecodeBytesError>;
 
     /// Convenience wrapper around `encode_bytes`.
-    ///
-    /// # Examples
-    ///
-    /*
-    /// ```
-    /// use hoard::blob::Blob;
-    ///
-    /// assert_eq!(0x1234_u16.to_blob_bytes(),
-    ///            vec![0x34, 0x12]);
-    /// ```
-    */
     fn to_blob_bytes(&self) -> Vec<u8> {
         let mut r = vec![0u8; Self::SIZE];
         let dst = BytesUninit::try_from(&mut *r).unwrap();
@@ -49,26 +41,18 @@ pub trait Blob : 'static + Sized {
 ///
 /// This trait has a blanket implementation for all `T: Blob`.
 pub unsafe trait BlobDyn : 'static + Pointee + IntoOwned {
+    /// The error type returned when decoding fails.
     type DecodeBytesError : 'static + std::error::Error + Send;
 
+    /// Computes the serialized size from the given metadata, or returns an error if the metadata is invalid.
     fn try_size(metadata: Self::Metadata) -> Result<usize, Self::LayoutError>;
 
+    /// Encodes this value into the provided uninitialized byte buffer.
     fn encode_bytes<'a>(&self, dst: BytesUninit<'a, Self>) -> Bytes<'a, Self>;
+    /// Decodes an owned value from a byte buffer.
     fn decode_bytes(blob: Bytes<'_, Self>) -> Result<MaybeValid<Self::Owned>, Self::DecodeBytesError>;
 
     /// Convenience wrapper around `encode_bytes`.
-    ///
-    /// # Examples
-    ///
-    /*
-    /// ```
-    /// use hoard::blob::BlobDyn;
-    ///
-    /// // FIXME: use an actual unsized type
-    /// assert_eq!(0x1234_u16.to_blob_bytes_dyn(),
-    ///            vec![0x34, 0x12]);
-    /// ```
-    */
     fn to_blob_bytes_dyn(&self) -> Vec<u8> {
         let metadata = Self::metadata(self);
         let size = Self::try_size(metadata).expect("valid metadata");
@@ -82,7 +66,7 @@ pub unsafe trait BlobDyn : 'static + Pointee + IntoOwned {
 unsafe impl<T: Blob> BlobDyn for T {
     type DecodeBytesError = T::DecodeBytesError;
 
-    fn try_size(_: ()) -> Result<usize, !> {
+    fn try_size(_: ()) -> Result<usize, Infallible> {
         Ok(Self::SIZE)
     }
 

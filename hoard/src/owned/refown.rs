@@ -7,6 +7,11 @@ use core::ptr;
 
 use super::Take;
 
+/// An owning reference to a potentially unsized value.
+///
+/// `RefOwn` is similar to `Box` but does not manage allocation. It holds a pointer to
+/// data and will drop the data when itself is dropped. It is used during ownership
+/// transfers in zone pointer operations.
 #[repr(transparent)]
 pub struct RefOwn<'a, T: 'a + ?Sized> {
     marker: PhantomData<&'a T>,
@@ -14,6 +19,11 @@ pub struct RefOwn<'a, T: 'a + ?Sized> {
 }
 
 impl<'a, T: 'a + ?Sized> RefOwn<'a, T> {
+    /// Creates a `RefOwn` from a mutable reference, taking ownership of the value.
+    ///
+    /// # Safety
+    ///
+    /// The caller must ensure the source value will not be accessed or dropped after this call.
     pub unsafe fn new_unchecked(owned: &'a mut T) -> Self {
         Self {
             marker: PhantomData,
@@ -21,6 +31,7 @@ impl<'a, T: 'a + ?Sized> RefOwn<'a, T> {
         }
     }
 
+    /// Consumes the `RefOwn` without running the destructor, returning the underlying mutable reference.
     pub fn leak(this: Self) -> &'a mut T {
         let this = ManuallyDrop::new(this);
         unsafe {

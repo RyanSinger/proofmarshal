@@ -1,7 +1,7 @@
 //! Tree lengths.
 
 use std::num::{NonZeroU8, NonZeroU64, NonZeroUsize};
-use std::convert::{TryFrom, TryInto};
+use std::convert::{Infallible, TryFrom, TryInto};
 use std::fmt;
 use std::cmp;
 use std::ops;
@@ -15,11 +15,15 @@ use hoard::primitive::Primitive;
 use crate::{unreachable_unchecked, impl_commit};
 use crate::collections::height::{Height, NonZeroHeight};
 
+/// Trait for types that can be converted to a `Length`.
 pub trait ToLength {
+    /// Converts this value to a `Length`.
     fn to_length(&self) -> Length;
 }
 
+/// Trait for types that can be converted to a `NonZeroLength`.
 pub trait ToNonZeroLength {
+    /// Converts this value to a `NonZeroLength`.
     fn to_nonzero_length(&self) -> NonZeroLength;
 }
 
@@ -35,7 +39,9 @@ impl<T: ?Sized + ToNonZeroLength> ToLength for T {
     }
 }
 
+/// Trait for types that can be converted to an `InnerLength`.
 pub trait ToInnerLength {
+    /// Converts this value to an `InnerLength`.
     fn to_inner_length(&self) -> InnerLength;
 }
 
@@ -57,6 +63,7 @@ impl<T: ?Sized + ToInnerLength> ToNonZeroLength for T {
     }
 }
 
+/// A collection length, representing the total number of items.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Length(pub usize);
 
@@ -66,8 +73,10 @@ impl Length {
 
     /// The smallest possible value.
     pub const MIN: Self = Length(0);
+    /// Zero length.
     pub const ZERO: Self = Length(0);
 
+    /// Creates a `Length` from a `Height`, returning 2^height.
     pub fn from_height(height: impl Into<Height>) -> Self {
         let height = height.into();
         Self(1 << height.get())
@@ -140,6 +149,7 @@ impl ToLength for Length {
     }
 }
 
+/// A collection length that is guaranteed to be at least 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct NonZeroLength(NonZeroUsize);
 
@@ -149,6 +159,10 @@ impl ToNonZeroLength for NonZeroLength {
     }
 }
 
+/// A length with at least two set bits, meaning it spans multiple perfect trees.
+///
+/// An `InnerLength` always has `count_ones() >= 2`, which means it can be split
+/// into a left `NonZeroLength` and a right `NonZeroLength`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct InnerLength(NonZeroUsize);
 
@@ -165,6 +179,7 @@ impl NonZeroLength {
     /// The smallest possible value.
     pub const MIN: Self = Self(unsafe { NonZeroUsize::new_unchecked(1) });
 
+    /// Creates a `NonZeroLength` from a `usize`, returning `None` if zero.
     pub const fn new(len: usize) -> Option<Self> {
         match NonZeroUsize::new(len) {
             None => None,
@@ -182,6 +197,7 @@ impl NonZeroLength {
              .unwrap_or_else(|| unsafe { unreachable_unchecked!() })
     }
 
+    /// Returns the inner `NonZeroUsize` value.
     pub const fn get(self) -> NonZeroUsize {
         self.0
     }
@@ -595,6 +611,7 @@ impl ToInnerLength for DummyInnerLength {
 }
 
 
+/// Unsized `Length`, where the value is encoded in the slice length.
 #[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LengthDyn([()]);
 
@@ -612,6 +629,7 @@ impl fmt::Debug for LengthDyn {
     }
 }
 
+/// Unsized `NonZeroLength`, where the value is encoded in the slice length.
 #[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct NonZeroLengthDyn([()]);
 
@@ -631,6 +649,7 @@ impl fmt::Debug for NonZeroLengthDyn {
     }
 }
 
+/// Unsized `InnerLength`, where the value is encoded in the slice length.
 #[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct InnerLengthDyn([()]);
 
@@ -653,8 +672,9 @@ impl fmt::Debug for InnerLengthDyn {
 
 // ------- Primitive impls -------
 
+/// Error returned when a value cannot be converted to a valid `InnerLength`.
 #[derive(Debug, Error)]
-#[error("FIXME")]
+#[error("invalid inner length: value out of range or zero")]
 pub struct InnerLengthError;
 
 impl Primitive for InnerLength {
@@ -669,15 +689,16 @@ impl Primitive for InnerLength {
 
     fn decode_blob_bytes(src: Bytes<'_, Self>) -> Result<Self, Self::DecodeBytesError> {
         let mut fields = src.struct_fields();
-        let len = fields.trust_field::<u64>()?;
+        let len = fields.trust_field::<u64>().unwrap();
         fields.assert_done();
         let len = usize::try_from(len).ok().ok_or(InnerLengthError)?;
         Self::new(len).ok_or(InnerLengthError)
     }
 }
 
+/// Error returned when zero is provided where a non-zero length is required.
 #[derive(Debug, Error)]
-#[error("FIXME")]
+#[error("expected non-zero length, got {0}")]
 pub struct NonZeroLengthError<T: fmt::Debug>(pub T);
 
 impl Primitive for NonZeroLength {
@@ -692,7 +713,7 @@ impl Primitive for NonZeroLength {
 
     fn decode_blob_bytes(src: Bytes<'_, Self>) -> Result<Self, Self::DecodeBytesError> {
         let mut fields = src.struct_fields();
-        let raw_len = fields.trust_field::<u64>()?;
+        let raw_len = fields.trust_field::<u64>().unwrap();
         fields.assert_done();
         let len = usize::try_from(raw_len).ok().ok_or(NonZeroLengthError(raw_len))?;
         let len = NonZeroUsize::new(len).ok_or(NonZeroLengthError(raw_len))?;
@@ -700,8 +721,9 @@ impl Primitive for NonZeroLength {
     }
 }
 
+/// Error returned when a length value exceeds the platform's `usize` range.
 #[derive(Debug, Error)]
-#[error("FIXME")]
+#[error("length value out of platform range")]
 pub struct LengthError;
 
 impl Primitive for Length {
@@ -716,7 +738,7 @@ impl Primitive for Length {
 
     fn decode_blob_bytes(src: Bytes<'_, Self>) -> Result<Self, Self::DecodeBytesError> {
         let mut fields = src.struct_fields();
-        let len = fields.trust_field::<u64>()?;
+        let len = fields.trust_field::<u64>().unwrap();
         fields.assert_done();
 
         let len = usize::try_from(len).ok().ok_or(LengthError)?;
@@ -725,7 +747,7 @@ impl Primitive for Length {
 }
 
 impl Primitive for DummyLength {
-    type DecodeBytesError = !;
+    type DecodeBytesError = Infallible;
 
     const BLOB_SIZE: usize = 0;
 
@@ -739,7 +761,7 @@ impl Primitive for DummyLength {
 }
 
 impl Primitive for DummyNonZeroLength {
-    type DecodeBytesError = !;
+    type DecodeBytesError = Infallible;
 
     const BLOB_SIZE: usize = 0;
 
@@ -753,7 +775,7 @@ impl Primitive for DummyNonZeroLength {
 }
 
 impl Primitive for DummyInnerLength {
-    type DecodeBytesError = !;
+    type DecodeBytesError = Infallible;
 
     const BLOB_SIZE: usize = 0;
 

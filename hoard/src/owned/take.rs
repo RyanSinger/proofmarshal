@@ -3,10 +3,18 @@ use core::ptr;
 
 use super::RefOwn;
 
+/// Trait for taking ownership of a potentially unsized value via a callback.
+///
+/// # Safety
+///
+/// Implementations must ensure the `RefOwn` passed to `f` is valid and that the
+/// source value is not accessed after `f` returns.
 pub unsafe trait Take<T: ?Sized> : Sized {
+    /// Takes ownership of the (possibly unsized) value, passing it to `f` as a `RefOwn`.
     fn take_unsized<F, R>(self, f: F) -> R
         where F: FnOnce(RefOwn<T>) -> R;
 
+    /// Takes ownership of a sized value directly.
     fn take_sized(self) -> T
         where T: Sized
     {
