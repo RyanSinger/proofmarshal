@@ -15,3 +15,15 @@ Two variants run in parallel: A (bottom-up: internals) and B (top-down: docs/sur
 **Ratchet:** Added criterion "compilation verification" since we can't currently validate any changes actually compile.
 
 **Key risk:** thiserror 2.x migration. It no longer auto-infers `#[source]`. The sha2 0.9 to 0.10 migration also changes the Digest trait import pattern.
+
+## Gen 2 (exploration)
+
+Again merged both variants. A (constrain) deleted 1,401 lines of dead code across 10 deleted files. B (decompose) added 52 tests.
+
+**What worked:** Dead code deletion was aggressive but clean. Every deleted file was genuinely unreferenced. Test coverage now spans all major types.
+
+**What didn't work:** Variant A crashed (socket error) partway through but still got significant work done. Score dropped from 4.0 to 3.75 because "stable Rust" criterion replaced "modernized foundation" (which scored 5) and currently scores 1.
+
+**Ratchet:** Raised: "modernized foundation" replaced with "runs on stable Rust" per user feedback. This is the highest priority gap.
+
+**Next priority:** Removing nightly features (! to Infallible, arbitrary_self_types). This is the biggest remaining blocker for both "runs on stable Rust" and "compilation verification" criteria.

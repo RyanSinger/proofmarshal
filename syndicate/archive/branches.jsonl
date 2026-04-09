@@ -1,2 +1,4 @@
 {"generation": 1, "variant": "a", "branch": "gen-1-a", "parent": "seed", "score": 3.3, "pruned": false, "operator": "decompose", "change": "bottom-up: fix Load/Save, replace FIXMEs, add tests, modernize deps"}
 {"generation": 1, "variant": "b", "branch": "gen-1-b", "parent": "seed", "score": 3.0, "pruned": false, "operator": "invert", "change": "top-down: README, doc comments, API cleanup, macro visibility"}
+{"generation": 2, "variant": "a", "branch": "gen-2-a", "parent": "gen-1", "score": 3.5, "pruned": false, "operator": "constrain", "change": "delete 1401 lines dead code, tighten Save API, expand prelude"}
+{"generation": 2, "variant": "b", "branch": "gen-2-b", "parent": "gen-1", "score": 4.0, "pruned": false, "operator": "decompose", "change": "52 new tests for bag, key, commit, leaf, perfecttree, mmr, hashbag"}
