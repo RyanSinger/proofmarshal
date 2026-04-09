@@ -1,5 +1,6 @@
 //! Copy-on-write pointer functionality, for data that may be stored on disk.
 
+use std::convert::Infallible;
 use std::fmt;
 
 use crate::blob::Blob;
@@ -149,7 +150,7 @@ impl<P: PtrBlob> PtrClean for P {
     }
 }
 
-impl PtrBlob for ! {}
+impl PtrBlob for Infallible {}
 impl PtrBlob for () {}
 
 /// A pointer that can attempt to load and dereference data, possibly failing.

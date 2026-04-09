@@ -20,9 +20,6 @@
 //! * [`Heap`](ptr::heap::Heap): Heap allocator zone implementation.
 //! * [`Key<M>`](ptr::key::Key): Key based pointer for data lookup with offset support.
 
-#![feature(never_type)]
-#![feature(unwrap_infallible)]
-#![feature(arbitrary_self_types)]
 
 /// Traits and types for working with unsized types, borrowed/owned references, and ownership transfer.
 pub mod owned;

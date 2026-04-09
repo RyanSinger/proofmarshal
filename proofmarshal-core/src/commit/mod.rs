@@ -1,5 +1,6 @@
 //! Cryptographic commitments.
 
+use std::convert::Infallible;
 use std::any;
 use std::fmt;
 use std::hash;
@@ -128,7 +129,7 @@ macro_rules! impl_commit {
 }
 
 impl_commit! {
-    !, (),
+    Infallible, (),
     bool,
     u8, u16, u32, u64, u128,
     i8, i16, i32, i64, i128,

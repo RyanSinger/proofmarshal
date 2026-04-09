@@ -1,3 +1,4 @@
+use std::convert::Infallible;
 use std::error;
 use std::mem::ManuallyDrop;
 
@@ -27,9 +28,9 @@ impl<'a, M: ?Sized, K: Copy> Clone for Key<'a, M, K> {
 }
 impl<'a, M: ?Sized, K: Copy> Copy for Key<'a, M, K> {}
 
-impl<'a, M: ?Sized, K> From<!> for Key<'a, M, K> {
-    fn from(never: !) -> Self {
-        never
+impl<'a, M: ?Sized, K> From<Infallible> for Key<'a, M, K> {
+    fn from(never: Infallible) -> Self {
+        match never {}
     }
 }
 
@@ -118,9 +119,9 @@ pub enum KeyMut<'a, M: ?Sized, K = <M as Map>::Key> {
     Heap(Heap),
 }
 
-impl<M: ?Sized, K> From<!> for KeyMut<'_, M, K> {
-    fn from(never: !) -> Self {
-        never
+impl<M: ?Sized, K> From<Infallible> for KeyMut<'_, M, K> {
+    fn from(never: Infallible) -> Self {
+        match never {}
     }
 }
 
@@ -155,14 +156,14 @@ impl<'a, M: ?Sized + Map> Ptr for KeyMut<'a, M> {
     unsafe fn try_get_dirty<T: ?Sized + Pointee>(&self, metadata: T::Metadata) -> Result<MaybeValid<&T>, Self::Clean> {
         match self {
             KeyMut::Key(key) => Err(*key),
-            KeyMut::Heap(ptr) => Ok(ptr.try_get_dirty::<T>(metadata).into_ok()),
+            KeyMut::Heap(ptr) => Ok(ptr.try_get_dirty::<T>(metadata).unwrap()),
         }
     }
 
     unsafe fn try_get_dirty_mut<T: ?Sized + Pointee>(&mut self, metadata: T::Metadata) -> Result<MaybeValid<&mut T>, Self::Clean> {
         match self {
             KeyMut::Key(key) => Err(*key),
-            KeyMut::Heap(ptr) => Ok(ptr.try_get_dirty_mut::<T>(metadata).into_ok()),
+            KeyMut::Heap(ptr) => Ok(ptr.try_get_dirty_mut::<T>(metadata).unwrap()),
         }
     }
 
@@ -190,7 +191,7 @@ impl<'a, M: ?Sized + Map> TryGet for KeyMut<'a, M> {
     {
         match self {
             KeyMut::Key(key) => key.try_get::<T>(metadata),
-            KeyMut::Heap(ptr) => Ok(ptr.try_get_dirty::<T>(metadata).into_ok().into()),
+            KeyMut::Heap(ptr) => Ok(ptr.try_get_dirty::<T>(metadata).unwrap().into()),
         }
     }
 
@@ -201,7 +202,7 @@ impl<'a, M: ?Sized + Map> TryGet for KeyMut<'a, M> {
     {
         match self {
             KeyMut::Key(key) => key.try_take_then(metadata, f),
-            KeyMut::Heap(ptr) => Ok(ptr.try_take_dirty_then(metadata, f).into_ok()),
+            KeyMut::Heap(ptr) => Ok(ptr.try_take_dirty_then(metadata, f).unwrap()),
         }
     }
 }
@@ -246,7 +247,7 @@ impl<'a, M: ?Sized + Map> TryGetMut for KeyMut<'a, M> {
               Self::Zone: AsZone<T::Zone>,
     {
         match *self {
-            KeyMut::Heap(ref mut ptr) => Ok(ptr.try_get_dirty_mut::<T>(metadata).into_ok()),
+            KeyMut::Heap(ref mut ptr) => Ok(ptr.try_get_dirty_mut::<T>(metadata).unwrap()),
             KeyMut::Key(key) => self.try_make_dirty::<T>(key, metadata),
         }
     }

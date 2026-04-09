@@ -1,7 +1,7 @@
 //! Tree lengths.
 
 use std::num::{NonZeroU8, NonZeroU64, NonZeroUsize};
-use std::convert::{TryFrom, TryInto};
+use std::convert::{Infallible, TryFrom, TryInto};
 use std::fmt;
 use std::cmp;
 use std::ops;
@@ -725,7 +725,7 @@ impl Primitive for Length {
 }
 
 impl Primitive for DummyLength {
-    type DecodeBytesError = !;
+    type DecodeBytesError = Infallible;
 
     const BLOB_SIZE: usize = 0;
 
@@ -739,7 +739,7 @@ impl Primitive for DummyLength {
 }
 
 impl Primitive for DummyNonZeroLength {
-    type DecodeBytesError = !;
+    type DecodeBytesError = Infallible;
 
     const BLOB_SIZE: usize = 0;
 
@@ -753,7 +753,7 @@ impl Primitive for DummyNonZeroLength {
 }
 
 impl Primitive for DummyInnerLength {
-    type DecodeBytesError = !;
+    type DecodeBytesError = Infallible;
 
     const BLOB_SIZE: usize = 0;
 

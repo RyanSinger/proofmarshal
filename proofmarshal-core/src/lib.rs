@@ -18,9 +18,6 @@
 //! * [`MMR<T, P, D>`](collections::mmr::MMR): Merkle Mountain Range for dynamic length collections.
 //! * [`HashBag<T, P, D>`](hashbag::HashBag): A `Bag` with a cached hash digest.
 
-#![feature(arbitrary_self_types)]
-#![feature(never_type)]
-#![feature(unwrap_infallible)]
 
 /// Cryptographic commitment traits, digest types, and the SHA256 implementation.
 pub mod commit;

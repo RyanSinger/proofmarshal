@@ -22,14 +22,14 @@ pub trait IntoOwned {
     type Owned : Borrow<Self> + Take<Self>;
 
     /// Converts an owned reference into the owned form.
-    fn into_owned(self: RefOwn<Self>) -> Self::Owned;
+    fn into_owned(this: RefOwn<'_, Self>) -> Self::Owned;
 }
 
 impl<T> IntoOwned for T {
     type Owned = Self;
 
-    fn into_owned(self: RefOwn<'_, Self>) -> Self::Owned {
-        let this = ManuallyDrop::new(self);
+    fn into_owned(this: RefOwn<'_, Self>) -> Self::Owned {
+        let this = ManuallyDrop::new(this);
 
         unsafe {
             ptr::read(&**this)
@@ -40,10 +40,10 @@ impl<T> IntoOwned for T {
 impl<T> IntoOwned for [T] {
     type Owned = Vec<T>;
 
-    fn into_owned(self: RefOwn<'_, Self>) -> Vec<T> {
-        let mut r = Vec::with_capacity(self.len());
+    fn into_owned(this: RefOwn<'_, Self>) -> Vec<T> {
+        let mut r = Vec::with_capacity(this.len());
 
-        let this: &mut [T] = RefOwn::leak(self);
+        let this: &mut [T] = RefOwn::leak(this);
 
         // SAFETY: since we've leaked the source slice, destructors won't run, making it safe for
         // the Vec to take ownership.
@@ -69,7 +69,7 @@ mod test {
         // SAFETY: can take ownership because of ManuallyDrop
         let slice = unsafe { RefOwn::new_unchecked(slice) };
 
-        let v: Vec<Box<usize>> = slice.into_owned();
+        let v: Vec<Box<usize>> = IntoOwned::into_owned(slice);
 
         for i in 0 .. v.len() {
             assert_eq!(&*v[i], &i);

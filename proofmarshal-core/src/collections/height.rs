@@ -1,6 +1,6 @@
 //! Tree heights.
 
-use std::convert::TryFrom;
+use std::convert::{Infallible, TryFrom};
 use std::ops::Range;
 use std::num::NonZeroU8;
 use std::fmt;
@@ -288,7 +288,7 @@ impl Primitive for Height {
 
     fn decode_blob_bytes(src: Bytes<'_, Self>) -> Result<Self, HeightError> {
         let mut fields = src.struct_fields();
-        let height = fields.trust_field().into_ok();
+        let height = fields.trust_field().unwrap();
         fields.assert_done();
         Self::new(height).ok_or(HeightError)
     }
@@ -314,7 +314,7 @@ impl Primitive for NonZeroHeight {
 
 impl Primitive for DummyHeight {
     const BLOB_SIZE: usize = 0;
-    type DecodeBytesError = !;
+    type DecodeBytesError = Infallible;
 
     fn encode_blob_bytes<'a>(&self, dst: BytesUninit<'a, Self>) -> Bytes<'a, Self> {
         dst.write_bytes(&[])
@@ -327,7 +327,7 @@ impl Primitive for DummyHeight {
 
 impl Primitive for DummyNonZeroHeight {
     const BLOB_SIZE: usize = 0;
-    type DecodeBytesError = !;
+    type DecodeBytesError = Infallible;
 
     fn encode_blob_bytes<'a>(&self, dst: BytesUninit<'a, Self>) -> Bytes<'a, Self> {
         dst.write_bytes(&[])

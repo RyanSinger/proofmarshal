@@ -1,3 +1,4 @@
+use std::convert::Infallible;
 use std::error::Error;
 
 use thiserror::Error;
@@ -7,17 +8,17 @@ use super::*;
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum DecodeTupleBytesError<
     T0: Error,
-    T1: Error = !,
-    T2: Error = !,
-    T3: Error = !,
-    T4: Error = !,
-    T5: Error = !,
-    T6: Error = !,
-    T7: Error = !,
-    T8: Error = !,
-    T9: Error = !,
-    T10: Error = !,
-    T11: Error = !,
+    T1: Error = Infallible,
+    T2: Error = Infallible,
+    T3: Error = Infallible,
+    T4: Error = Infallible,
+    T5: Error = Infallible,
+    T6: Error = Infallible,
+    T7: Error = Infallible,
+    T8: Error = Infallible,
+    T9: Error = Infallible,
+    T10: Error = Infallible,
+    T11: Error = Infallible,
 > {
     #[error("failed to decode tuple element 0")]
     T0(T0),

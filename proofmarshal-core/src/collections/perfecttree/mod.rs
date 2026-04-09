@@ -6,7 +6,7 @@ use std::fmt;
 use std::error;
 use std::mem::{self, ManuallyDrop};
 use std::ops::{Deref, DerefMut};
-use std::convert::TryFrom;
+use std::convert::{Infallible, TryFrom};
 use std::ptr;
 
 use thiserror::Error;
@@ -524,7 +524,7 @@ macro_rules! impl_pointee {
     ($t:ident, $meta_ty:ty) => {
         impl<T, P: Ptr, D: Digest> Pointee for $t<T, P, D> {
             type Metadata = $meta_ty;
-            type LayoutError = !;
+            type LayoutError = Infallible;
 
             fn metadata(ptr: *const Self) -> Self::Metadata {
                 unsafe {
@@ -595,8 +595,8 @@ macro_rules! impl_deref {
         impl<T, P: Ptr, D: Digest> IntoOwned for $u<T, P, D> {
             type Owned = $t<T, P, D>;
 
-            fn into_owned(self: RefOwn<'_, Self>) -> Self::Owned {
-                let this = RefOwn::leak(self);
+            fn into_owned(this: RefOwn<'_, Self>) -> Self::Owned {
+                let this = RefOwn::leak(this);
                 unsafe {
                     $t {
                         marker: PhantomData,
@@ -689,7 +689,7 @@ where T: 'static,
 {
     type DecodeBytesError = DecodePerfectTreeDynBytesError<<raw::Node<T, P, D> as Blob>::DecodeBytesError>;
 
-    fn try_size(_height: Self::Metadata) -> Result<usize, !> {
+    fn try_size(_height: Self::Metadata) -> Result<usize, Infallible> {
         Ok(<raw::Node<T, P, D> as Blob>::SIZE)
     }
 
@@ -783,7 +783,7 @@ where T: 'static,
 {
     type DecodeBytesError = DecodeTipDynBytesError<<raw::Node<T, P, D> as Blob>::DecodeBytesError>;
 
-    fn try_size(_height: Self::Metadata) -> Result<usize, !> {
+    fn try_size(_height: Self::Metadata) -> Result<usize, Infallible> {
         Ok(<raw::Node<T, P, D> as Blob>::SIZE)
     }
 
@@ -877,7 +877,7 @@ where T: 'static,
 {
     type DecodeBytesError = DecodePairDynBytesError<<raw::Pair<T, P, D> as Blob>::DecodeBytesError>;
 
-    fn try_size(_height: Self::Metadata) -> Result<usize, !> {
+    fn try_size(_height: Self::Metadata) -> Result<usize, Infallible> {
         Ok(<raw::Pair<T, P, D> as Blob>::SIZE)
     }
 

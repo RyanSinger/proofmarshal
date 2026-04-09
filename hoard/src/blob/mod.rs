@@ -4,7 +4,7 @@
 //! compilers layout of values in memory: each (sized) type serializes to a fixed size byte array,
 //! with structs simply concatenating together every field.
 
-use std::convert::TryFrom;
+use std::convert::{Infallible, TryFrom};
 
 pub mod bytes;
 pub use self::bytes::{Bytes, BytesUninit, ValidBytes};
@@ -58,7 +58,7 @@ pub unsafe trait BlobDyn : 'static + Pointee + IntoOwned {
 unsafe impl<T: Blob> BlobDyn for T {
     type DecodeBytesError = T::DecodeBytesError;
 
-    fn try_size(_: ()) -> Result<usize, !> {
+    fn try_size(_: ()) -> Result<usize, Infallible> {
         Ok(Self::SIZE)
     }
 

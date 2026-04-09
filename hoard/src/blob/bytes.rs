@@ -1,6 +1,6 @@
 //! Byte sizes for blobs.
 
-use std::convert::TryFrom;
+use std::convert::{Infallible, TryFrom};
 use std::fmt;
 use std::marker::PhantomData;
 use std::mem::MaybeUninit;
@@ -176,7 +176,7 @@ pub enum TryFromSliceError<LayoutError> {
 }
 
 impl<'a, T: Blob> TryFrom<&'a [u8]> for Bytes<'a, T> {
-    type Error = TryFromSliceError<!>;
+    type Error = TryFromSliceError<Infallible>;
 
     fn try_from(slice: &'a [u8]) -> Result<Self, Self::Error> {
         Self::try_from_slice(slice, ())
@@ -186,9 +186,9 @@ impl<'a, T: Blob> TryFrom<&'a [u8]> for Bytes<'a, T> {
 
 
 impl<'a, T: Blob> TryFrom<&'a mut [u8]> for BytesUninit<'a, T> {
-    type Error = TryFromSliceError<!>;
+    type Error = TryFromSliceError<Infallible>;
 
-    fn try_from(slice: &'a mut [u8]) -> Result<Self, TryFromSliceError<!>> {
+    fn try_from(slice: &'a mut [u8]) -> Result<Self, TryFromSliceError<Infallible>> {
         if slice.len() == T::SIZE {
             Ok(unsafe {
                 Self::new_unchecked(slice.as_mut_ptr().cast())
@@ -200,9 +200,9 @@ impl<'a, T: Blob> TryFrom<&'a mut [u8]> for BytesUninit<'a, T> {
 }
 
 impl<'a, T: Blob> TryFrom<&'a mut [MaybeUninit<u8>]> for BytesUninit<'a, T> {
-    type Error = TryFromSliceError<!>;
+    type Error = TryFromSliceError<Infallible>;
 
-    fn try_from(slice: &'a mut [MaybeUninit<u8>]) -> Result<Self, TryFromSliceError<!>> {
+    fn try_from(slice: &'a mut [MaybeUninit<u8>]) -> Result<Self, TryFromSliceError<Infallible>> {
         if slice.len() == T::SIZE {
             Ok(unsafe {
                 Self::new_unchecked(slice.as_mut_ptr().cast())

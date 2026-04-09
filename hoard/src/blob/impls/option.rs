@@ -18,7 +18,7 @@ impl<T: Blob> Blob for Option<T> {
     fn decode_bytes(src: Bytes<'_, Self>) -> Result<MaybeValid<Self>, Self::DecodeBytesError> {
         let mut fields = src.struct_fields();
 
-        match fields.trust_field::<u8>().into_ok() {
+        match fields.trust_field::<u8>().unwrap() {
             0 => {
                 // FIXME: check padding
                 Ok(MaybeValid::from(None))

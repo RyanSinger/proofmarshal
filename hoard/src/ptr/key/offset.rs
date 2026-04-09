@@ -1,5 +1,5 @@
 use std::marker::PhantomData;
-use std::convert::TryFrom;
+use std::convert::{Infallible, TryFrom};
 use std::cmp;
 
 use crate::blob::{BlobDyn, Bytes, BytesUninit};
@@ -30,7 +30,7 @@ impl Offset {
 
 impl Primitive for Offset {
     const BLOB_SIZE: usize = 8;
-    type DecodeBytesError = !;
+    type DecodeBytesError = Infallible;
 
     #[inline]
     fn encode_blob_bytes<'a>(&self, dst: BytesUninit<'a, Self>) -> Bytes<'a, Self> {
@@ -44,9 +44,9 @@ impl Primitive for Offset {
     }
 }
 
-impl From<!> for Offset {
+impl From<Infallible> for Offset {
     #[inline]
-    fn from(never: !) -> Self { never }
+    fn from(never: Infallible) -> Self { match never {} }
 }
 
 impl PtrBlob for Offset {
@@ -145,7 +145,7 @@ impl<'m, M: ?Sized> BlobSaver for OffsetSaver<'m, M>
 where M: Map
 {
     type MapError = M::Error;
-    type SaveError = !;
+    type SaveError = Infallible;
 
     type Key = Key<'m, M>;
 

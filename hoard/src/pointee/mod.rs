@@ -5,11 +5,13 @@ use std::ptr::{self, NonNull};
 
 use thiserror::Error;
 
+use std::convert::Infallible;
+
 use crate::blob::Blob;
 
 /// Custom pointer metadata trait, analogous to `std::ptr::Pointee`.
 ///
-/// For sized types, `Metadata` is `()` and `LayoutError` is `!` (infallible).
+/// For sized types, `Metadata` is `()` and `LayoutError` is `Infallible`.
 /// For slices, `Metadata` is `usize` (the length).
 ///
 /// This trait is needed because hoard works with its own fat pointer representation
@@ -47,7 +49,7 @@ pub trait Pointee {
 
 impl<T> Pointee for T {
     type Metadata = ();
-    type LayoutError = !;
+    type LayoutError = Infallible;
 
     fn metadata(_: *const Self) -> Self::Metadata {
         ()

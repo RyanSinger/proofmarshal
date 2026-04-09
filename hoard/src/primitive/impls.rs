@@ -2,13 +2,13 @@ use super::*;
 
 use thiserror::Error;
 
-use std::convert::TryFrom;
+use std::convert::{Infallible, TryFrom};
 use std::mem;
 use std::num;
 
-impl Primitive for ! {
+impl Primitive for Infallible {
     const BLOB_SIZE: usize = 0;
-    type DecodeBytesError = !;
+    type DecodeBytesError = Infallible;
 
     #[inline(always)]
     fn encode_blob_bytes<'a>(&self, _: BytesUninit<'a, Self>) -> Bytes<'a, Self> {
@@ -23,7 +23,7 @@ impl Primitive for ! {
 
 impl Primitive for () {
     const BLOB_SIZE: usize = 0;
-    type DecodeBytesError = !;
+    type DecodeBytesError = Infallible;
 
     #[inline(always)]
     fn encode_blob_bytes<'a>(&self, dst: BytesUninit<'a, Self>) -> Bytes<'a, Self> {
@@ -64,7 +64,7 @@ macro_rules! impl_ints {
     ($($t:ty,)+) => {$(
         impl Primitive for $t {
             const BLOB_SIZE: usize = mem::size_of::<$t>();
-            type DecodeBytesError = !;
+            type DecodeBytesError = Infallible;
 
             #[inline(always)]
             fn encode_blob_bytes<'a>(&self, dst: BytesUninit<'a, Self>) -> Bytes<'a, Self> {

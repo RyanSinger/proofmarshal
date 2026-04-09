@@ -1,6 +1,6 @@
 //! SHA256 support.
 
-use std::convert::TryFrom;
+use std::convert::{Infallible, TryFrom};
 
 use hoard::blob::{Bytes, BytesUninit};
 use hoard::primitive::Primitive;
@@ -55,7 +55,7 @@ impl Hasher for Sha256Hasher {
 
 impl Primitive for Sha256Digest {
     const BLOB_SIZE: usize = 32;
-    type DecodeBytesError = !;
+    type DecodeBytesError = Infallible;
 
     #[inline]
     fn encode_blob_bytes<'a>(&self, dst: BytesUninit<'a, Self>) -> Bytes<'a, Self> {

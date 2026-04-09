@@ -30,7 +30,7 @@ The `Blob` trait provides fixed size binary serialization with no alignment requ
 
 ## Getting Started
 
-Proofmarshal requires **nightly Rust** due to its use of several unstable features (`never_type`, `const_generics`, `arbitrary_self_types`, and others).
+Proofmarshal builds on **stable Rust**. No nightly features are required.
 
 Add the dependency to your `Cargo.toml`:
 

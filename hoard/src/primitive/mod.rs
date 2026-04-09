@@ -1,5 +1,6 @@
 //! Serialization of types that never have internal pointers.
 
+use std::convert::Infallible;
 use std::marker::PhantomData;
 
 use crate::blob::*;
@@ -36,7 +37,7 @@ impl<T: Primitive> Blob for T {
 }
 
 impl<T: Primitive> Load for T {
-    type PtrClean = !;
+    type PtrClean = Infallible;
     type Zone = ();
     type Blob = Self;
 
@@ -65,7 +66,7 @@ pub struct PrimitiveSavePoll<Q, T> {
 }
 
 impl<Q, T: Primitive> SavePoll for PrimitiveSavePoll<Q, T> {
-    type SrcPtr = !;
+    type SrcPtr = Infallible;
     type DstPtr = Q;
     type DstBlob = T;
 
@@ -89,7 +90,7 @@ mod tests {
     #[test]
     fn primitive_save_encode_u32() {
         let val: u32 = 42;
-        let poll = <u32 as Save<!>>::init_save(&val);
+        let poll = <u32 as Save<Infallible>>::init_save(&val);
         let blob = SavePoll::encode_blob(&poll);
         assert_eq!(blob, 42u32);
     }
@@ -97,7 +98,7 @@ mod tests {
     #[test]
     fn save_load_round_trip_u8() {
         let original: u8 = 0xFF;
-        let poll = <u8 as Save<!>>::init_save(&original);
+        let poll = <u8 as Save<Infallible>>::init_save(&original);
         let saved_blob = SavePoll::encode_blob(&poll);
         let loaded = <u8 as Load>::load(&saved_blob, &());
         assert_eq!(original, loaded);
@@ -106,7 +107,7 @@ mod tests {
     #[test]
     fn save_load_round_trip_u64() {
         let original: u64 = 0x0102_0304_0506_0708;
-        let poll = <u64 as Save<!>>::init_save(&original);
+        let poll = <u64 as Save<Infallible>>::init_save(&original);
         let saved_blob = SavePoll::encode_blob(&poll);
         let loaded = <u64 as Load>::load(&saved_blob, &());
         assert_eq!(original, loaded);
